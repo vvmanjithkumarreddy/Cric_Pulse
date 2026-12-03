@@ -1,0 +1,4 @@
+# postgres-mcp 0.3.0 needs these to install and start:
+# pglast 7.2.0 is no longer on PyPI, and mcp 2.x removed an API it uses.
+pglast==7.25
+mcp[cli]==1.30.0
