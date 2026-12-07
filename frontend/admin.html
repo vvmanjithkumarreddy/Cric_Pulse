@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin | Boundary Board</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="site-header"><span class="brand">Boundary Board</span><nav><a href="teams.html">Teams</a><a href="admin.html" aria-current="page">Admin</a></nav></header>
+  <main>
+    <h1>Admin</h1>
+    <!-- No required or maxlength here on purpose: the backend's checks stay visible while learning. -->
+    <form id="team-form" class="form-card">
+      <h2 id="team-form-heading">Create a team</h2>
+      <label for="team-name">Team name</label>
+      <input id="team-name" name="name" autocomplete="off">
+      <label for="team-short">Short name (2 to 5 characters)</label>
+      <input id="team-short" name="short_name" autocomplete="off">
+      <button type="submit" id="team-submit" class="primary">Create team</button>
+      <button type="button" id="team-cancel" class="secondary" hidden>Cancel</button>
+      <p id="team-form-status" class="status" role="status"></p>
+    </form>
+    <section>
+      <h2>All teams</h2>
+      <p id="team-list-status" class="status" role="status">Loading teams...</p>
+      <ul id="team-list" class="admin-list"></ul>
+    </section>
+
+    <form id="player-form" class="form-card">
+      <h2 id="player-form-heading">Add a player</h2>
+      <label for="player-team">Team</label>
+      <select id="player-team" name="team_id"></select>
+      <label for="player-name">Player name</label>
+      <input id="player-name" name="name" autocomplete="off">
+      <label for="player-role">Role</label>
+      <!-- The empty choice is sent as "" so you can see the backend's 422 for a bad role. -->
+      <select id="player-role" name="role">
+        <option value="">Choose a role</option>
+        <option value="batter">Batter</option>
+        <option value="bowler">Bowler</option>
+        <option value="all_rounder">All rounder</option>
+        <option value="wicket_keeper">Wicket keeper</option>
+      </select>
+      <button type="submit" id="player-submit" class="primary">Add player</button>
+      <button type="button" id="player-cancel" class="secondary" hidden>Cancel</button>
+      <p id="player-form-status" class="status" role="status"></p>
+    </form>
+    <section>
+      <h2>Players</h2>
+      <label class="list-filter">Show players for
+        <select id="player-list-team"></select>
+      </label>
+      <p id="player-list-status" class="status" role="status"></p>
+      <ul id="player-list" class="admin-list"></ul>
+    </section>
+  </main>
+  <script type="module" src="js/admin.js"></script>
+</body>
+</html>

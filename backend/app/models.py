@@ -15,7 +15,9 @@ class Team(Base):
     name: Mapped[str] = mapped_column(unique=True)
     short_name: Mapped[str] = mapped_column(unique=True)
 
-    players: Mapped[list["Player"]] = relationship(back_populates="team")
+    # passive_deletes="all": when a team is deleted, leave its players alone and
+    # let the foreign key in Postgres refuse the delete if the team has any.
+    players: Mapped[list["Player"]] = relationship(back_populates="team", passive_deletes="all")
 
 
 class Player(Base):
