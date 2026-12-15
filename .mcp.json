@@ -5,7 +5,7 @@
       "command": "/opt/homebrew/bin/uvx",
       "args": [
         "--python", "3.12",
-        "--overrides", "/Users/manjithreddyvennapusa/Desktop/Cricbuzz Clone/tools/postgres-mcp-overrides.txt",
+        "--overrides", "/Users/manjithreddyvennapusa/Desktop/Cric_Pulse/tools/postgres-mcp-overrides.txt",
         "postgres-mcp==0.3.0",
         "--access-mode=unrestricted"
       ],

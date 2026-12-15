@@ -10,6 +10,7 @@ os.environ["SQL_ECHO"] = "false"
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
+from app.security import require_admin
 
 from app.main import app
 
@@ -29,4 +30,5 @@ def client():
     """A test client that starts with empty tables."""
     with psycopg.connect(TEST_DB) as conn:
         conn.execute(f"TRUNCATE {TABLES} RESTART IDENTITY CASCADE")
+    app.dependency_overrides[require_admin] = lambda: "admin"
     return TestClient(app)

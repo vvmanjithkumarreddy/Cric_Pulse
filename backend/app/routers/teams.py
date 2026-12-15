@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.models import Team, Player
 from app.schemas import TeamCreate, TeamRead, PlayerRead
+from app.security import require_admin
 
 router = APIRouter(prefix="/api/teams", tags=["teams"])
 
@@ -25,7 +26,7 @@ def list_teams(db: DbSession):
     return db.scalars(select(Team).order_by(Team.name)).all()
 
 
-@router.post("", response_model=TeamRead, status_code=201)
+@router.post("", response_model=TeamRead, status_code=201, dependencies=[Depends(require_admin)])
 def create_team(team_in: TeamCreate, db: DbSession):
     team = Team(name=team_in.name, short_name=team_in.short_name)
     db.add(team)
@@ -43,7 +44,7 @@ def show_team(db: DbSession, team_id: int):
     return get_team_or_404(db, team_id)
     
 
-@router.put("/{team_id}",response_model=TeamRead)
+@router.put("/{team_id}",response_model=TeamRead,dependencies=[Depends(require_admin)])
 def update_team(db: DbSession, team_id: int, team_in: TeamCreate):
     team=get_team_or_404(db, team_id)
     team.name = team_in.name
@@ -58,7 +59,7 @@ def update_team(db: DbSession, team_id: int, team_in: TeamCreate):
         )
     return team
 
-@router.delete("/{team_id}",status_code=204)
+@router.delete("/{team_id}",status_code=204, dependencies=[Depends(require_admin)])
 def delete_team(db: DbSession, team_id: int):
     team=get_team_or_404(db, team_id)
     

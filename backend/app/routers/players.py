@@ -1,14 +1,16 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy import select
 
 from app.models import Player
 from app.routers.teams import DbSession, get_team_or_404
 from app.schemas import PlayerCreate, PlayerRead
+from app.security import require_admin
 
 router = APIRouter(prefix="/api/players", tags=["players"])
 
 
-@router.post("",response_model=PlayerRead, status_code=201)
+@router.post("",response_model=PlayerRead, status_code=201,dependencies=[Depends(require_admin)])
 def create_player(db: DbSession, player_in: PlayerCreate):
     get_team_or_404(db,player_in.team_id)
     player=Player(team_id=player_in.team_id,name=player_in.name,role=player_in.role)
@@ -29,7 +31,7 @@ def show_player(db: DbSession, player_id: int):
     return player
 
 
-@router.put("/{player_id}",response_model=PlayerRead)
+@router.put("/{player_id}",response_model=PlayerRead,dependencies=[Depends(require_admin)])
 def update_player(db: DbSession,player_id:int, player_in: PlayerCreate):
     player=db.get(Player,player_id)
     if player is None:
@@ -49,7 +51,7 @@ def update_player(db: DbSession,player_id:int, player_in: PlayerCreate):
     return player
 
 
-@router.delete("/{player_id}",status_code=204)
+@router.delete("/{player_id}",status_code=204,dependencies=[Depends(require_admin)])
 def delete_player(db: DbSession, player_id:int):
     player=db.get(Player,player_id)
     if player is None:
@@ -60,3 +62,6 @@ def delete_player(db: DbSession, player_id:int):
     except IntegrityError:
         db.rollback()
         raise HTTPException(status_code=409,detail="Player is in use")
+
+
+

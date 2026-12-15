@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin login | CricPulse</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="site-header"><a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true"></span>Cric<span class="brand-accent">Pulse</span></a><nav><a href="index.html">Home</a><a href="matches.html">Matches</a><a href="teams.html">Teams</a><a href="admin.html" aria-current="page">Admin</a></nav></header>
+  <main>
+    <h1>Admin login</h1>
+    <!-- No required here on purpose: an empty form shows the backend's 422. -->
+    <form id="login-form" class="form-card">
+      <label for="login-username">Username</label>
+      <input id="login-username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false">
+      <label for="login-password">Password</label>
+      <input id="login-password" name="password" type="password" autocomplete="current-password">
+      <button type="submit" id="login-submit" class="primary">Log in</button>
+      <p id="login-status" class="status" role="status"></p>
+    </form>
+  </main>
+  <script type="module" src="js/login.js"></script>
+</body>
+</html>

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Matches | CricPulse</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="site-header"><a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true"></span>Cric<span class="brand-accent">Pulse</span></a><nav><a href="index.html">Home</a><a href="matches.html" aria-current="page">Matches</a><a href="teams.html">Teams</a><a href="admin.html">Admin</a></nav></header>
+  <main>
+    <h1>Matches</h1>
+    <!-- Each button calls GET /api/matches with a different ?status= value. -->
+    <div class="filter-tabs" role="group" aria-label="Show matches">
+      <button type="button" data-status="" aria-pressed="true">All</button>
+      <button type="button" data-status="live" aria-pressed="false">Live</button>
+      <button type="button" data-status="upcoming" aria-pressed="false">Upcoming</button>
+      <button type="button" data-status="completed" aria-pressed="false">Completed</button>
+    </div>
+    <p id="match-status" class="status" role="status">Loading matches...</p>
+    <ul id="matches" class="match-list"></ul>
+  </main>
+  <script type="module" src="js/matches.js"></script>
+</body>
+</html>

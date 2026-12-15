@@ -11,6 +11,9 @@ class Settings(BaseSettings):
 
     database_url: str
     sql_echo: bool = True  # print every SQL query in the terminal
-
+    admin_username: str
+    admin_password_hash: str
+    jwt_secret: str
+    token_expire_minutes: int = 60
 
 settings = Settings()

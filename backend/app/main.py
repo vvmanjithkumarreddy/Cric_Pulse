@@ -1,9 +1,9 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.routers import teams, players
+from app.routers import teams, players, matches, innings, auth
 
-app = FastAPI(title="Boundary Board API")
+app = FastAPI(title="CricPulse")
 
 app.add_middleware(
     CORSMiddleware,
@@ -14,3 +14,6 @@ app.add_middleware(
 
 app.include_router(teams.router)
 app.include_router(players.router)
+app.include_router(matches.router)
+app.include_router(innings.router)
+app.include_router(auth.router)

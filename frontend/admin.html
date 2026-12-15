@@ -3,14 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Admin | Boundary Board</title>
+  <title>Admin | CricPulse</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <header class="site-header"><span class="brand">Boundary Board</span><nav><a href="teams.html">Teams</a><a href="admin.html" aria-current="page">Admin</a></nav></header>
+  <header class="site-header"><a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true"></span>Cric<span class="brand-accent">Pulse</span></a><nav><a href="index.html">Home</a><a href="matches.html">Matches</a><a href="teams.html">Teams</a><a href="admin.html" aria-current="page">Admin</a></nav></header>
   <main>
-    <h1>Admin</h1>
+    <div class="admin-bar">
+      <h1>Admin</h1>
+      <span id="admin-user" class="status" hidden></span>
+      <button type="button" id="logout" class="secondary" hidden>Log out</button>
+    </div>
+    <p id="auth-status" class="status" role="status">Checking your login...</p>
+    <!-- Hidden until the backend accepts the token. This only tidies the page:
+         the real protection is the backend refusing writes without a token. -->
+    <div id="admin-content" hidden>
+    <nav class="admin-jump" aria-label="Admin sections">
+      <a href="#team-form">Teams</a><a href="#player-form">Players</a><a href="#match-form">Matches</a>
+    </nav>
     <!-- No required or maxlength here on purpose: the backend's checks stay visible while learning. -->
     <form id="team-form" class="form-card">
       <h2 id="team-form-heading">Create a team</h2>
@@ -49,12 +60,102 @@
     </form>
     <section>
       <h2>Players</h2>
+      <p class="status">Pick a team to see its players. Use <strong>Edit</strong> on a row to change a player's team, name or role, or <strong>Delete</strong> to remove them.</p>
       <label class="list-filter">Show players for
         <select id="player-list-team"></select>
       </label>
       <p id="player-list-status" class="status" role="status"></p>
       <ul id="player-list" class="admin-list"></ul>
     </section>
+
+    <form id="match-form" class="form-card">
+      <h2 id="match-form-heading">Create a match</h2>
+      <!-- "Choose a team" is sent as null so you can see the backend's 422. -->
+      <label for="match-team1">Team 1</label>
+      <select id="match-team1" name="team1_id"></select>
+      <label for="match-team2">Team 2</label>
+      <select id="match-team2" name="team2_id"></select>
+      <label for="match-venue">Venue</label>
+      <input id="match-venue" name="venue" autocomplete="off">
+      <label for="match-start">Start time (your local time)</label>
+      <input id="match-start" name="start_time" type="datetime-local">
+      <label for="match-overs">Overs per innings (1 to 50)</label>
+      <input id="match-overs" name="overs_limit" type="number" value="20">
+      <button type="submit" id="match-submit" class="primary">Create match</button>
+      <button type="button" id="match-cancel" class="secondary" hidden>Cancel</button>
+      <p id="match-form-status" class="status" role="status"></p>
+    </form>
+    <section>
+      <h2>Matches</h2>
+      <p class="status">Upcoming matches can be edited, started or deleted. In a live match, start innings 1 by choosing who bats, then innings 2, and end the match with a result. Completed matches are final.</p>
+      <label class="list-filter">Show
+        <select id="match-list-filter">
+          <option value="">All matches</option>
+          <option value="upcoming">Upcoming</option>
+          <option value="live">Live</option>
+          <option value="completed">Completed</option>
+        </select>
+      </label>
+      <p id="match-list-status" class="status" role="status"></p>
+      <ul id="match-list" class="admin-list match-admin-list"></ul>
+    </section>
+
+    <!-- Live scoring. Opened with the "Score" button on a live match. Code: js/scoring.js -->
+    <section id="scoring" class="scoring-panel" aria-labelledby="scoring-title" hidden>
+      <div class="scoring-head">
+        <h2 id="scoring-title">Live scoring</h2>
+        <button type="button" id="scoring-close" class="secondary">Close</button>
+      </div>
+      <p id="scoring-score" class="scoring-score"></p>
+      <p id="scoring-chase" class="scoring-chase"></p>
+
+      <div id="scoring-controls">
+        <div class="scoring-row">
+          <label>Striker <select id="score-striker"></select></label>
+          <button type="button" id="score-swap" class="secondary" aria-label="Swap striker and non-striker">⇄ Swap</button>
+          <label>Non-striker <select id="score-non-striker"></select></label>
+          <label>Bowler <select id="score-bowler"></select></label>
+        </div>
+        <p id="scoring-figures" class="scoring-figures"></p>
+
+        <div class="scoring-row">
+          <label>Extra
+            <select id="score-extra">
+              <option value="">None</option>
+              <option value="wide">Wide</option>
+              <option value="no_ball">No-ball</option>
+              <option value="bye">Bye</option>
+              <option value="leg_bye">Leg bye</option>
+            </select>
+          </label>
+          <label>Wicket
+            <select id="score-wicket">
+              <option value="">None</option>
+              <option value="bowled">Bowled</option>
+              <option value="caught">Caught</option>
+              <option value="lbw">LBW</option>
+              <option value="run_out">Run out</option>
+              <option value="stumped">Stumped</option>
+              <option value="hit_wicket">Hit wicket</option>
+            </select>
+          </label>
+          <label>Who is out
+            <select id="score-out" disabled>
+              <option value="striker">Striker</option>
+              <option value="non_striker">Non-striker</option>
+            </select>
+          </label>
+        </div>
+
+        <p id="score-runs-label" class="runs-label"></p>
+        <div id="score-runs" class="runs-pad"></div>
+        <button type="button" id="score-undo" class="secondary undo">↶ Undo last ball</button>
+      </div>
+
+      <p id="scoring-status" class="status" role="status"></p>
+      <div id="scoring-overs" class="recent-overs"></div>
+    </section>
+    </div>
   </main>
   <script type="module" src="js/admin.js"></script>
 </body>

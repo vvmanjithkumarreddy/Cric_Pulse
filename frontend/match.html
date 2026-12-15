@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Match | CricPulse</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="site-header"><a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true"></span>Cric<span class="brand-accent">Pulse</span></a><nav><a href="index.html">Home</a><a href="matches.html">Matches</a><a href="teams.html">Teams</a><a href="admin.html">Admin</a></nav></header>
+  <main>
+    <a class="back-link" href="matches.html">← All matches</a>
+    <section id="match-header" class="match-header" hidden>
+      <div class="match-top">
+        <span id="match-pill" class="status-pill"></span>
+        <span id="match-meta" class="match-meta"></span>
+      </div>
+      <h1 id="match-title"></h1>
+      <p id="match-result" class="result" hidden></p>
+      <!-- Shown while the page refreshes itself (live and upcoming matches). -->
+      <p id="live-note" class="live-note" hidden>
+        <span class="live-dot" aria-hidden="true"></span><span id="live-note-text"></span>
+      </p>
+    </section>
+    <p id="page-status" class="status" role="status">Loading match...</p>
+    <!-- One card per innings, filled from GET /api/innings/{id}/scorecard. -->
+    <div id="innings-list"></div>
+  </main>
+  <script type="module" src="js/match.js"></script>
+</body>
+</html>

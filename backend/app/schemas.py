@@ -1,7 +1,8 @@
 """Pydantic models: the shape of the JSON the API accepts and returns."""
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, AwareDatetime, model_validator
 from typing import Literal
+from datetime import datetime
 
 
 class TeamCreate(BaseModel):
@@ -22,6 +23,14 @@ class TeamRead(BaseModel):
     short_name: str
 
 
+class PlayerCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    # No id here postgres creates it.
+    team_id: int
+    name: str = Field(min_length=1)
+    role: Literal["batter", "bowler", "all_rounder", "wicket_keeper"]
+
+
 class PlayerRead(BaseModel):
     # Lets Pydantic read values from a SQLAlchemy object (Player.name), not only a dict.
     model_config = ConfigDict(from_attributes=True)
@@ -31,10 +40,168 @@ class PlayerRead(BaseModel):
     name: str
     role: str
 
-class PlayerCreate(BaseModel):
-    model_config = ConfigDict(str_strip_whitespace=True)
-    # No id here postgres creates it.
-    team_id: int
-    name: str = Field(min_length=1)
-    role: Literal["batter", "bowler", "all_rounder", "wicket_keeper"]
 
+class MatchCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    team1_id: int
+    team2_id: int
+    venue: str = Field(min_length=1)
+    start_time: AwareDatetime
+    overs_limit: int = Field(20, ge=1,le=50)
+
+    @model_validator(mode="after")
+    def check_teams(self):
+        if self.team1_id == self.team2_id:
+            raise ValueError("Two teams playing should be different")
+        return self
+
+
+class MatchRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    team1: TeamRead
+    team2: TeamRead
+    venue: str
+    start_time: datetime
+    overs_limit: int 
+    status: str
+    result_text: str | None
+
+
+class InningsCreate(BaseModel):
+    batting_team_id: int
+
+
+class InningsRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    innings_number: int
+    batting_team: TeamRead
+    bowling_team: TeamRead
+
+
+class MatchDetail(MatchRead):
+    innings: list[InningsRead]
+
+
+class InningsTotal(BaseModel):
+    runs: int
+    wickets: int
+    overs: str
+    extras: int
+    wides: int
+    no_balls: int
+    byes: int
+    leg_byes: int
+
+
+class BattingRow(BaseModel):
+    player_id: int
+    name: str
+    runs: int
+    balls: int
+    fours: int
+    sixes: int
+    strike_rate: float | None
+    how_out: str
+    out_to_bowler: str | None
+
+
+class BowlingRow(BaseModel):
+    player_id: int
+    name: str
+    overs: str
+    maidens: int
+    runs: int
+    wickets: int
+    economy: float | None
+    wides: int
+    no_balls: int
+
+
+class Scorecard(BaseModel):
+    innings_id: int
+    total: InningsTotal
+    batting: list[BattingRow]
+    bowling: list[BowlingRow]
+
+
+class Token(BaseModel):
+    access_token: str
+    token_type: str
+
+
+class AdminRead(BaseModel):
+    username: str
+
+
+class MatchStatusUpdate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    status: Literal["live","completed"]
+    result_text: str | None = None
+
+    @model_validator(mode="after")
+    def check_match(self):
+        if self.status=="completed" and not self.result_text:
+            raise ValueError("The match is completed but there is no result")
+        if self.status=="live" and self.result_text is not None:
+            raise ValueError("The match is not completed but there is a result")
+        return self
+
+
+class DeliveryCreate(BaseModel):
+    striker_id: int
+    non_striker_id: int
+    bowler_id: int
+    runs_batter: int = Field(default=0,ge=0,le=6)
+    runs_extras: int = Field(default=0,ge=0)
+    extra_type: Literal["wide","no_ball","bye","leg_bye"] | None = None
+    wicket_type: Literal["bowled","caught","lbw","run_out","stumped","hit_wicket"] | None = None
+    player_out_id: int | None = None
+
+    @model_validator(mode="after")
+    def check_delivery(self):
+        if(self.striker_id==self.non_striker_id):
+            raise ValueError("The striker and non-striker can't be the same player")
+        if((self.extra_type is None)!=(self.runs_extras==0)):
+            raise ValueError("An extra needs runs_extras above 0, and runs_extras above 0 needs an extra_type")
+        if(self.runs_batter>0 and self.extra_type in ("wide","bye","leg_bye")):
+            raise ValueError("The batter can't score runs off a wide, bye or leg bye")
+        if((self.player_out_id is None)!=(self.wicket_type is None)):
+            raise ValueError("A wicket needs both wicket_type and player_out_id")
+        if(self.player_out_id is not None):
+            if(self.player_out_id not in (self.striker_id,self.non_striker_id)):
+                raise ValueError("The player out must be the striker or the non-striker")
+            if(self.wicket_type!="run_out" and self.player_out_id!=self.striker_id):
+                raise ValueError("Only a run out can dismiss the non-striker")
+            if(self.extra_type=="no_ball" and self.wicket_type!="run_out"):
+                raise ValueError("The only wicket on a no-ball is a run out")
+            if(self.extra_type=="wide" and self.wicket_type not in ("run_out","stumped")):
+                raise ValueError("The only wickets on a wide are a run out or a stumping")
+            if self.wicket_type != "run_out":
+                expected_extras = 1 if self.extra_type == "wide" else 0
+                if self.runs_batter!=0 or self.runs_extras!=expected_extras:        
+                    raise ValueError("No runs can be scored on a wicket that isn't a run out")
+        return self
+
+
+class DeliveryRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id:int
+    innings_id: int
+    seq: int
+    over_number: int
+    ball_number: int
+    striker_id: int
+    non_striker_id: int
+    bowler_id: int
+    runs_batter: int 
+    runs_extras: int 
+    extra_type: str | None
+    wicket_type: str | None
+    player_out_id: int | None 

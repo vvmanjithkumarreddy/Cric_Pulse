@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CricPulse</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="home">
+  <header class="site-header"><a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true"></span>Cric<span class="brand-accent">Pulse</span></a><nav><a href="index.html" aria-current="page">Home</a><a href="matches.html">Matches</a><a href="teams.html">Teams</a><a href="admin.html">Admin</a></nav></header>
+
+  <main class="home-main">
+  <!-- One box per live match, side by side. Filled by js/home.js. -->
+  <section class="match-strip" aria-labelledby="strip-heading">
+    <div class="strip-inner">
+      <div class="strip-head">
+        <h2 id="strip-heading"><span class="live-dot" aria-hidden="true"></span>Live matches</h2>
+        <a href="matches.html">All matches →</a>
+      </div>
+      <p id="strip-status" class="status" role="status">Loading live matches...</p>
+      <ul id="strip-list" class="strip-list"></ul>
+    </div>
+  </section>
+  </main>
+
+  <!-- Plain text for now: no links yet. -->
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div class="footer-col">
+        <h2>Company</h2>
+        <ul><li>About us</li><li>Careers</li><li>Advertise with us</li><li>Contact us</li></ul>
+      </div>
+      <div class="footer-col">
+        <h2>Follow us</h2>
+        <ul><li>Facebook</li><li>Instagram</li><li>X (Twitter)</li><li>YouTube</li></ul>
+      </div>
+      <div class="footer-col">
+        <h2>Contact</h2>
+        <ul><li>CricPulse Media Pvt. Ltd.</li><li>Madhapur, Hyderabad, Telangana 500081</li><li>hello@cricpulse.example</li></ul>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span>© 2026 CricPulse. All rights reserved.</span>
+      <span>Terms of use · Privacy policy</span>
+    </div>
+  </footer>
+  <script type="module" src="js/home.js"></script>
+</body>
+</html>

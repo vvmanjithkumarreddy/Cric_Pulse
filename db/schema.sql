@@ -1,5 +1,12 @@
 -- Source of truth for the cricbuzz database. Run as cricket_dev on an empty database.
 
+-- One-time database settings, run once per database (they are kept as comments
+-- because the tests run this file, and the database name differs between the two):
+--   ALTER DATABASE cricbuzz      SET timezone TO 'UTC';
+--   ALTER DATABASE cricbuzz_test SET timezone TO 'UTC';
+-- This makes Postgres send every timestamptz in UTC, so the API returns times ending in Z.
+-- It applies to new connections only: restart uvicorn after running it.
+
 CREATE TABLE teams (
     id          integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     name        text NOT NULL UNIQUE CHECK (btrim(name) <> ''),
