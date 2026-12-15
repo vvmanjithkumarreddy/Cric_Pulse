@@ -10,10 +10,11 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=PROJECT_ROOT / ".env", extra="ignore")
 
     database_url: str
-    sql_echo: bool = True  # print every SQL query in the terminal
+    sql_echo: bool = False  
     admin_username: str
     admin_password_hash: str
     jwt_secret: str
     token_expire_minutes: int = 60
+    cors_origins: list[str] = ["http://localhost:5500","http://127.0.0.1:5500"]
 
 settings = Settings()

@@ -1,6 +1,10 @@
 // Every call from the frontend to the backend lives in this file.
 
-const API_BASE = "http://localhost:8000";
+// Locally the pages come from serve.py on port 5500 and the API runs on port 8000:
+// two different origins, so we give the full address (and CORS allows it).
+// On the server, nginx serves the pages and the API from the same domain, so
+// an empty base makes fetch("/api/teams") go to that same domain. No CORS needed.
+const API_BASE = location.port === "5500" ? "http://localhost:8000" : "";
 
 // FastAPI puts the reason for an error in "detail":
 // plain text for our own errors (404, 409), a list for validation errors (422).
