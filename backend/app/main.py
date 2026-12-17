@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.routers import teams, players, matches, innings, auth
+from app.routers import teams, players, matches, innings, auth, health
 from app.config import settings
 app = FastAPI(title="CricPulse")
 
@@ -17,3 +17,5 @@ app.include_router(players.router)
 app.include_router(matches.router)
 app.include_router(innings.router)
 app.include_router(auth.router)
+app.include_router(health.router)
+
