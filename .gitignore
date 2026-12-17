@@ -1,8 +1,28 @@
+# Secrets: never commit. .env.example is the template, so keep that one.
 .env
+.env.*
+!.env.example
+
+# Python
 .venv/
 __pycache__/
 *.pyc
 .pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Logs
+*.log
+
+# Editors and OS
+.vscode/
+.idea/
 .DS_Store
+
+# Local Claude / MCP setup (contains paths on this Mac only)
 .claude/settings.local.json
 CLAUDE.md
+.mcp.json
+tools/

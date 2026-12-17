@@ -12,6 +12,12 @@ Authorization: Bearer <access_token>
 
 Without a valid token they return `401` before anything else is checked: `{ "detail": "Not authenticated" }` when the header is missing, or `{ "detail": "Could not validate credentials" }` when the token is wrong, tampered with or expired. Every `401` has the header `WWW-Authenticate: Bearer`.
 
+## GET /api/health (built)
+
+Says whether the API process is running. It needs no token and does not touch the database, so it still answers while Postgres is down. Docker and the deploy workflow call it to check that a new version started.
+
+- `200`: `{ "status": "ok" }`
+
 ## POST /api/auth/login (built)
 
 Logs the admin in. The body is **form data** (`application/x-www-form-urlencoded`), not JSON, as the OAuth2 password flow requires:
