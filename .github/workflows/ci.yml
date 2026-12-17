@@ -41,3 +41,32 @@ jobs:
       - name: Run tests
         working-directory: backend
         run: uv run pytest
+
+  docker:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v7
+
+      - name: Build the image
+        run: docker build -t cricpulse-api .
+
+      - name: Start the container
+        run: >-
+          docker run -d --name cricpulse-test -p 127.0.0.1:8000:8000
+          -e ADMIN_USERNAME=admin
+          -e ADMIN_PASSWORD_HASH=not-a-real-hash
+          -e JWT_SECRET=ci-only-not-a-real-secret
+          -e DATABASE_URL=postgresql+psycopg://nobody@localhost:5432/none
+          cricpulse-api
+
+      - name: Check /api/health
+        run: >-
+          curl --fail --silent --show-error
+          --retry 10 --retry-all-errors --retry-delay 2
+          http://127.0.0.1:8000/api/health
+
+      - name: Show container logs if something failed
+        if: failure()
+        run: docker logs cricpulse-test
