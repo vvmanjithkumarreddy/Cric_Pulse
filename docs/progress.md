@@ -1,6 +1,6 @@
 # Deployment progress (Docker, EC2, GitHub Actions)
 
-Last updated: 2026-12-17 (step 4 done, starting CI). Branch: steps 1–4 were merged to `main` in PR #1; CI work goes on a new branch `feature/ci`.
+Last updated: 2026-12-17 (**CI done**). Merged to `main`: PR #1 (steps 1–4), PR #2 (CI `test` job), PR #3 (CI `docker` job).
 
 This file is for picking up work in a new Claude Code session. Read it first, then continue from **Next step**.
 
@@ -118,20 +118,50 @@ The first full explanation, with a table of all the keys and the whole skeleton 
 - Split anything with more than about 3 blanks into sub-pieces (as with 6a/6b/6c in compose).
 - Validate files with commands that don't print secrets, e.g. `docker compose config --quiet`.
 
-## Next step: CI (`.github/workflows/ci.yml`)
+## Next step
 
-Built piece by piece, like compose. The user creates branch `feature/ci` from `main` first.
+**CI (step 12) is done ✅.** PR #3 (`feature/ci` → `main`) ran both jobs on `52382bc`. **CI / test** and **CI / docker** were both green, confirmed through the public API, and it was merged on 2026-12-17.
 
-| Piece | What | Status |
-|---|---|---|
-| 0 | `git switch -c feature/ci` (from an up-to-date `main`) | ✅ done |
-| 1 | File path `.github/workflows/ci.yml`; `name:` and `on: pull_request: branches: [main]` | ✅ done |
-| 2 | `jobs:` → `test:` job, `runs-on: ubuntu-latest` | ✅ done |
-| 3 | `services: postgres:` (postgres:16, `POSTGRES_USER: cricket_dev`, `POSTGRES_DB: cricbuzz_test`, `POSTGRES_HOST_AUTH_METHOD: trust`, port `5432:5432`, health options). Trust auth because conftest's `TEST_DB` has no password. Done 2026-12-17 (as 3a image+env, 3b ports+options). | ✅ done |
-| 4 | `env:` dummy values for `ADMIN_USERNAME`, `ADMIN_PASSWORD_HASH`, `JWT_SECRET` (Settings requires them and CI has no `.env`). `DATABASE_URL` is set by conftest itself. Done 2026-12-17 (no test logs in for real; conftest overrides `require_admin`). | ✅ done |
-| 5 | Steps, split: 5a `actions/checkout@v7` + `astral-sh/setup-uv@v7` with `version: "0.13.9"` (matches Dockerfile; v7 is the latest major tag of both, checked 2026-12-17); 5b `uv sync --frozen` + `uv run pytest` with `working-directory: backend` Done 2026-12-17. The user thought the tests weren't committed: they are (on `origin/main`); probably mixed up with `.dockerignore` excluding `backend/tests` from the image. Gave the big picture: CI = clone the PR's code onto a fresh machine and run your usual commands; pytest's exit code decides ✅/❌. | ✅ done |
-| 6 | ✅ done 2026-12-17; the workflow file is complete. Next: commit, push to the open PR, check that **CI / test** and **CI / docker** are both green, then merge; optionally turn on branch protection. The user asked why run docker if tests fail, so the job uses `needs: test` (their idea; `needs:` comes back in CD). Split: 6a new job `docker` (its own machine) with checkout + `docker build`; 6b `docker run -d` with dummy env (engine is lazy and `/api/health` skips the DB, so a dummy `DATABASE_URL` is fine), `curl --fail --retry`, `docker logs` with `if: failure()`. Originally: `docker build`, `docker run -d` with dummy env, wait, `curl /api/health` | todo |
-| 7 | Push, open PR, watch it run in the Actions tab; then optionally branch protection. **Moved before piece 6** (2026-12-17): the big picture was still "not clear but better", so seeing a real run comes first. Piece 6 then goes in as a second commit on the same PR, which also shows CI re-running on each push. Done 2026-12-17: PR opened from `feature/ci`, CI green, 26 passed. Not merged yet. | ✅ done |
+What happened with the PRs (for context): PR #2 was merged after only the `test` job, and the `docker` commit was pushed afterwards, so it had no PR and no CI run. The user couldn't find a PR (it was under *Closed*). Explained that pushing a branch never creates a PR, and that a merged PR ignores later pushes. The user then opened PR #3.
+
+### 👉 Resume here
+
+1. **Housekeeping: done 2026-12-17.** Local `main` is in sync with `origin/main` (`99ec635`). The user hit "local changes would be overwritten" on `git switch main`; that was fixed with `git stash` / `switch` / `pull` / `stash pop`. `docs/progress.md` was **still uncommitted** at the last check.
+2. **Branch protection: needs fixing.** The user said it was on, but GitHub's public API shows ruleset **`protect_main`** (id 29553783, made 2026-12-15, before CI existed) with:
+   - target `~DEFAULT_BRANCH` ✅; rules: block deletion ✅, block force push ✅, require a PR (0 approvals, fine for a solo repo) ✅;
+   - **`enforcement: disabled`** ❌, so nothing is enforced (`/branches/main` says `protected: false`);
+   - **no "require status checks" rule** ❌, so CI wouldn't block a merge even if it were active.
+
+   Fix in GitHub → Settings → Rules → Rulesets → `protect_main`: set Enforcement status to **Active**; tick **Require status checks to pass** and add `test` and `docker` (GitHub Actions); save. Once active, with an empty bypass list, **direct pushes to `main` are blocked**, so push the progress notes first or send them through a PR. Verify with `curl -s https://api.github.com/repos/vvmanjithkumarreddy/Cric_Pulse/rulesets/29553783` (public, no token needed).
+   - **Second check, 2026-12-17:** a `required_status_checks` rule now exists, but only with `test` (integration 15368 = GitHub Actions); **`docker` is missing**, and **enforcement is still `disabled`**. The notes were still not pushed. The user asked why the checks show "GitHub Actions": the check name is the job name, and GitHub Actions is the *source* (the app that reports the result); see the explanation in chat.
+3. **Part B (server), steps 5–11.**
+
+## CI (`.github/workflows/ci.yml`), reference
+
+### How the file was built (all done 2026-12-17)
+
+| Piece | What |
+|---|---|
+| 0 | `git switch -c feature/ci` from an up-to-date `main` |
+| 1 | `name: CI`; `on: pull_request: branches: [main]` |
+| 2 | `jobs:` → `test:`, `runs-on: ubuntu-latest` |
+| 3 | `services: postgres:`: `postgres:16`, `POSTGRES_USER: cricket_dev`, `POSTGRES_DB: cricbuzz_test`, `POSTGRES_HOST_AUTH_METHOD: trust` (conftest's `TEST_DB` has no password), ports `5432:5432` (pytest runs on the machine, not in a box, so it needs `localhost`), health flags in `options: >-` |
+| 4 | Job-level `env:` with fake `ADMIN_USERNAME`, `ADMIN_PASSWORD_HASH`, `JWT_SECRET`. Settings requires them and there's no `.env`; no test logs in for real, because conftest overrides `require_admin`. `DATABASE_URL` comes from conftest. |
+| 5 | Steps: `actions/checkout@v7`, `astral-sh/setup-uv@v7` with `version: "0.13.9"` (the same as the Dockerfile; v7 is the latest major tag of both), then `uv sync --frozen --python 3.12` and `uv run pytest`, both with `working-directory: backend` |
+| 6 | Second job `docker` with `needs: test` (the user's idea: why build the image if the tests fail; `needs:` comes back in CD). Steps: checkout, `docker build -t cricpulse-api .`, `docker run -d --name cricpulse-test -p 127.0.0.1:8000:8000` with fake `-e` values and a dummy `DATABASE_URL` (fine because `create_engine` is lazy and `/api/health` skips the DB), `curl --fail --silent --show-error --retry 10 --retry-all-errors --retry-delay 2`, then `docker logs cricpulse-test` with `if: failure()` (so no `--rm`) |
+| 7 | Pushed and opened the PR **before** piece 6, because the big picture was still "not clear but better" and seeing a real run helps. Piece 6 went in as a second commit, which shows CI re-running on every push to the PR. |
+
+### CI concepts already explained
+
+Don't repeat these unless asked:
+
+- CI doesn't test anything itself: it clones the PR's code onto a fresh machine and runs the user's usual commands. The **exit code** (0 or not) decides ✅/❌. A table comparing "you on your Mac" with "the robot" helped.
+- `.gitignore` (what goes into git) vs `.dockerignore` (what goes into the image). The user thought the tests weren't committed; they are.
+- Job = one machine; jobs run in parallel unless `needs:`. Each job has to check out the code again.
+- `uses:` (a ready-made action, like a library function) vs `run:` (a shell command); `with:` = inputs to an action; `@v7` pins the major version.
+- A service container vs compose's `db`; `env:` at service level vs job level; why `trust` is fine in CI but not in production.
+- Never put real secrets in a workflow file; the real SSH key for CD goes into GitHub Secrets.
+- Parallel jobs vs `needs:`: trade-offs (speed and seeing all failures at once, vs a pipeline and saved minutes).
 
 ## Remaining plan
 
@@ -145,7 +175,7 @@ Built piece by piece, like compose. The user creates branch `feature/ci` from `m
 10. nginx serves `frontend/` and proxies `/api/` to `127.0.0.1:8000`.
 11. `certbot --nginx` for HTTPS. Add nginx `limit_req` on `/api/auth/login`. Set `CORS_ORIGINS` if needed. The admin login must not go live before HTTPS and rate limiting are in place.
 
-**Part C: GitHub Actions**
+**Part C: GitHub Actions.** Step 12 (CI) was moved first and is written; see **Next step** above. Only step 13 (CD) is left.
 
 12. `.github/workflows/ci.yml` runs on pull requests to `main`.
     - Postgres service container matching conftest: `cricket_dev@localhost:5432/cricbuzz_test` with trust auth.
