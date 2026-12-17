@@ -1,6 +1,6 @@
 # Deployment progress (Docker, EC2, GitHub Actions)
 
-Last updated: 2026-12-17 (mid step 4). Branch: `feature/github-workflows`.
+Last updated: 2026-12-17 (step 4 done, starting CI). Branch: steps 1–4 were merged to `main` in PR #1; CI work goes on a new branch `feature/ci`.
 
 This file is for picking up work in a new Claude Code session. Read it first, then continue from **Next step**.
 
@@ -68,6 +68,16 @@ The user wrote both. The image builds and runs.
 
   Use port 8001 for container tests, because the user's local uvicorn runs on 8000.
 
+### 4. `docker-compose.yml` (project root)
+
+The user wrote it piece by piece (2026-12-17). Merged to `main` in PR #1.
+
+- `db`: `postgres:16`, env from `${DB_PASSWORD}`, `pgdata` volume, `schema.sql` / `seed.sql` mounted read-only into `/docker-entrypoint-initdb.d/` as `1-` and `2-`, healthcheck `pg_isready -h localhost -U cricket_dev -d cricbuzz`, no published ports.
+- `api`: `build: .`, `env_file: .env`, `DATABASE_URL` overridden to host `db`, ports `127.0.0.1:8001:8000`, `depends_on: db: condition: service_healthy`.
+- Tested: `docker compose config --quiet` passes; `up -d --build` gives db healthy; `/api/health`, `/api/teams` and the **admin login** all work through Compose.
+- Vocabulary given for their notes: service, container, stack, "bring up / bring down".
+- Explanations that landed: initdb.d = "the image's drop box", the same as running `psql -f` by hand in Phase 1; `localhost` inside a box means the box itself.
+
 ### Concepts already explained
 
 Don't repeat these unless the user asks:
@@ -86,23 +96,14 @@ Don't repeat these unless the user asks:
 - `docker run --env-file` keeps quotes as part of the value, so `ADMIN_PASSWORD_HASH='...'` breaks the admin login. Compose strips the quotes, so test the admin login with Compose.
 - With `--rm`, a container that crashes deletes its own logs. Rerun without `--rm` and use `docker logs`.
 
-## Not committed yet
 
-These changes are not committed yet. The user commits them when ready:
+## Order changed (2026-12-17)
 
-- `.gitignore`
-- the staged removal of `.mcp.json` and `tools/`
-- `health.py`, `main.py` and `test_health.py`
-- `api-contract.md`
-- `Dockerfile` and `.dockerignore`
-- `docker-compose.yml` (half written) and `DB_PASSWORD` in `.env.example`
-- this file
+The user asked when CI is normally created. Answer: ideally early, as soon as there is a test, but adding it later is normal. CI only checks future PRs. **The user chose CI first**, because CI doesn't need the server, and the PR that adds `ci.yml` gets checked by it straight away. New order: CI (was step 12), then the server (steps 5–11), then CD (step 13). Branch protection ("require status checks to pass") is mentioned as a follow-up after CI works.
 
-## Next step
+## How to guide (user feedback, 2026-12-16 and 2026-12-17)
 
-**Step 4: `docker-compose.yml`, in progress.** The user writes it and Claude guides them.
-
-### How to guide this step (user feedback, 2026-12-16)
+The first full explanation for compose, with a table of all the keys and the whole skeleton at once, **overwhelmed the user**. What works instead:
 
 The first full explanation, with a table of all the keys and the whole skeleton at once, **overwhelmed the user**. What works instead:
 
@@ -113,37 +114,23 @@ The first full explanation, with a table of all the keys and the whole skeleton 
   `awk '/^DB_PASSWORD=/{v=substr($0,13); print "length:", length(v), (v ~ /^[0-9a-f]+$/ ? "hex-only" : "NOT hex-only")}' .env`
   (should print `length: 32 hex-only`). The user ran it on 2026-12-16: `length: 32 hex-only`, so DB_PASSWORD is correct.
 
-### Where the file is now
+- Split anything with more than about 3 blanks into sub-pieces (as with 6a/6b/6c in compose).
+- Validate files with commands that don't print secrets, e.g. `docker compose config --quiet`.
 
-`docker-compose.yml` exists in the project root. The user pasted in the full skeleton with `???` blanks and is filling them in **top to bottom, one piece at a time**.
+## Next step: CI (`.github/workflows/ci.yml`)
+
+Built piece by piece, like compose. The user creates branch `feature/ci` from `main` first.
 
 | Piece | What | Status |
 |---|---|---|
-| 1 | `db`: `image: postgres:16` (plus `restart: unless-stopped`, already in the skeleton) | ✅ done |
-| 2 | `db`: `environment:` with `POSTGRES_DB: cricbuzz`, `POSTGRES_USER: cricket_dev`, `POSTGRES_PASSWORD: ${DB_PASSWORD}`. `DB_PASSWORD` is in `.env` (32 hex characters, checked with awk) and in `.env.example` as `change-me`. | ✅ done |
-| 3 | **Data volume:** replace the first `???` under `db` → `volumes:` with `- pgdata:/var/lib/postgresql/data`, and at the bottom of the file replace `???:` with `pgdata:`. Already explained (container is disposable, volume = USB drive that outlives it; bottom section declares it, the line under `db` uses it). Done 2026-12-17. | ✅ done |
-| 4 | SQL init files: `./db/schema.sql:/docker-entrypoint-initdb.d/1-schema.sql:ro` and `./db/seed.sql:/docker-entrypoint-initdb.d/2-seed.sql:ro`. They run only when the volume is empty, and `down -v` resets it. Done 2026-12-17; the "you did this by hand with psql in Phase 1" framing made it click. | ✅ done |
-| 5 | Healthcheck blanks: `-U cricket_dev -d cricbuzz`. Explain why `-h localhost`: the temporary server used during init only listens on the socket. Done 2026-12-17. | ✅ done |
-| 6 | `api`: `build: .`, `env_file: .env`, `DATABASE_URL: postgresql+psycopg://cricket_dev:${DB_PASSWORD}@db:5432/cricbuzz` (the service name is the hostname, and `environment` overrides `env_file`), ports `"127.0.0.1:8001:8000"`, `condition: service_healthy`. Split into 6a (`build`, `env_file`), 6b (`DATABASE_URL`), 6c (`ports`, `condition`), because it has 5 blanks. All done 2026-12-17. `docker compose config --quiet` passes (it validates without printing secrets). | ✅ done |
-| 7 | Test: `docker compose config` (prints secrets, don't share), `up -d --build`, `ps` (db healthy), health, `/api/teams`, the **admin login**, then `down` without `-v`. 7a done 2026-12-17: `up -d --build` worked, db healthy, `/api/teams` and `/api/health` return 200 on 8001. Vocabulary given: "bringing up the stack". Admin login through Compose returns a token (2026-12-17), so the quotes gotcha is solved. Last: `docker compose down` without `-v`. | 👈 **resume here** (down) |
-
-Also mention: no `version:` key is needed, and keep the single quotes around `ADMIN_PASSWORD_HASH` in `.env` (its `$` signs would otherwise be read as variables).
-
-### Original plan for this step (reference)
-
-- **`db` service**
-  - `postgres:16` with `POSTGRES_DB=cricbuzz`, `POSTGRES_USER=cricket_dev` and `POSTGRES_PASSWORD=${DB_PASSWORD}`.
-  - Named volume `pgdata:/var/lib/postgresql/data`.
-  - Mount `db/schema.sql` and `db/seed.sql` into `/docker-entrypoint-initdb.d/`, numbered `1-` and `2-` so they run in order. They run only on first initialization.
-  - **No `ports`**, so the database is never reachable from outside.
-- **`api` service**
-  - `build: .`
-  - `env_file: .env`
-  - ports `127.0.0.1:8000:8000`. Locally, use `127.0.0.1:8001:8000` or stop local uvicorn.
-  - `depends_on: db`, ideally with a healthcheck.
-  - `DATABASE_URL` host must be `db`: `postgresql+psycopg://cricket_dev:PASSWORD@db:5432/cricbuzz`.
-- Add `DB_PASSWORD` to `.env` and `.env.example`.
-- Test locally with `docker compose up -d --build`. Check health, `/api/teams` and the **admin login**. Finish with `docker compose down`.
+| 0 | `git switch -c feature/ci` (from an up-to-date `main`) | ✅ done |
+| 1 | File path `.github/workflows/ci.yml`; `name:` and `on: pull_request: branches: [main]` | ✅ done |
+| 2 | `jobs:` → `test:` job, `runs-on: ubuntu-latest` | ✅ done |
+| 3 | `services: postgres:` (postgres:16, `POSTGRES_USER: cricket_dev`, `POSTGRES_DB: cricbuzz_test`, `POSTGRES_HOST_AUTH_METHOD: trust`, port `5432:5432`, health options). Trust auth because conftest's `TEST_DB` has no password. Done 2026-12-17 (as 3a image+env, 3b ports+options). | ✅ done |
+| 4 | `env:` dummy values for `ADMIN_USERNAME`, `ADMIN_PASSWORD_HASH`, `JWT_SECRET` (Settings requires them and CI has no `.env`). `DATABASE_URL` is set by conftest itself. Done 2026-12-17 (no test logs in for real; conftest overrides `require_admin`). | ✅ done |
+| 5 | Steps, split: 5a `actions/checkout@v7` + `astral-sh/setup-uv@v7` with `version: "0.13.9"` (matches Dockerfile; v7 is the latest major tag of both, checked 2026-12-17); 5b `uv sync --frozen` + `uv run pytest` with `working-directory: backend` Done 2026-12-17. The user thought the tests weren't committed: they are (on `origin/main`); probably mixed up with `.dockerignore` excluding `backend/tests` from the image. Gave the big picture: CI = clone the PR's code onto a fresh machine and run your usual commands; pytest's exit code decides ✅/❌. | ✅ done |
+| 6 | Second job or steps: `docker build`, `docker run -d` with dummy env, wait, `curl /api/health` | todo |
+| 7 | Push, open PR, watch it run in the Actions tab; then optionally branch protection. **Moved before piece 6** (2026-12-17): the big picture was still "not clear but better", so seeing a real run comes first. Piece 6 then goes in as a second commit on the same PR, which also shows CI re-running on each push. | 👈 **resume here** |
 
 ## Remaining plan
 
