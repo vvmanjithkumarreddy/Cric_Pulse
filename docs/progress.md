@@ -94,6 +94,7 @@ Don't repeat these unless the user asks:
 ### Gotchas found
 
 - `docker run --env-file` keeps quotes as part of the value, so `ADMIN_PASSWORD_HASH='...'` breaks the admin login. Compose strips the quotes, so test the admin login with Compose.
+- Right after `docker run -d`, Docker's port forwarder accepts the connection before uvicorn is listening, so `curl` gets `(52) Empty reply from server`. Plain `--retry` / `--retry-connrefused` doesn't retry that; use `--retry-all-errors`. Found by simulating the CI docker job locally on 2026-12-17.
 - With `--rm`, a container that crashes deletes its own logs. Rerun without `--rm` and use `docker logs`.
 
 
@@ -129,8 +130,8 @@ Built piece by piece, like compose. The user creates branch `feature/ci` from `m
 | 3 | `services: postgres:` (postgres:16, `POSTGRES_USER: cricket_dev`, `POSTGRES_DB: cricbuzz_test`, `POSTGRES_HOST_AUTH_METHOD: trust`, port `5432:5432`, health options). Trust auth because conftest's `TEST_DB` has no password. Done 2026-12-17 (as 3a image+env, 3b ports+options). | ✅ done |
 | 4 | `env:` dummy values for `ADMIN_USERNAME`, `ADMIN_PASSWORD_HASH`, `JWT_SECRET` (Settings requires them and CI has no `.env`). `DATABASE_URL` is set by conftest itself. Done 2026-12-17 (no test logs in for real; conftest overrides `require_admin`). | ✅ done |
 | 5 | Steps, split: 5a `actions/checkout@v7` + `astral-sh/setup-uv@v7` with `version: "0.13.9"` (matches Dockerfile; v7 is the latest major tag of both, checked 2026-12-17); 5b `uv sync --frozen` + `uv run pytest` with `working-directory: backend` Done 2026-12-17. The user thought the tests weren't committed: they are (on `origin/main`); probably mixed up with `.dockerignore` excluding `backend/tests` from the image. Gave the big picture: CI = clone the PR's code onto a fresh machine and run your usual commands; pytest's exit code decides ✅/❌. | ✅ done |
-| 6 | Second job or steps: `docker build`, `docker run -d` with dummy env, wait, `curl /api/health` | todo |
-| 7 | Push, open PR, watch it run in the Actions tab; then optionally branch protection. **Moved before piece 6** (2026-12-17): the big picture was still "not clear but better", so seeing a real run comes first. Piece 6 then goes in as a second commit on the same PR, which also shows CI re-running on each push. | 👈 **resume here** |
+| 6 | ✅ done 2026-12-17; the workflow file is complete. Next: commit, push to the open PR, check that **CI / test** and **CI / docker** are both green, then merge; optionally turn on branch protection. The user asked why run docker if tests fail, so the job uses `needs: test` (their idea; `needs:` comes back in CD). Split: 6a new job `docker` (its own machine) with checkout + `docker build`; 6b `docker run -d` with dummy env (engine is lazy and `/api/health` skips the DB, so a dummy `DATABASE_URL` is fine), `curl --fail --retry`, `docker logs` with `if: failure()`. Originally: `docker build`, `docker run -d` with dummy env, wait, `curl /api/health` | todo |
+| 7 | Push, open PR, watch it run in the Actions tab; then optionally branch protection. **Moved before piece 6** (2026-12-17): the big picture was still "not clear but better", so seeing a real run comes first. Piece 6 then goes in as a second commit on the same PR, which also shows CI re-running on each push. Done 2026-12-17: PR opened from `feature/ci`, CI green, 26 passed. Not merged yet. | ✅ done |
 
 ## Remaining plan
 
