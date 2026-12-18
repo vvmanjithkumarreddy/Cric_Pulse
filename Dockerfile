@@ -18,6 +18,7 @@ RUN uv sync --frozen --no-dev --no-install-project
 #copy your code from the project folder into docker image
 COPY backend/app ./app
 COPY db/queries /app/db/queries
+COPY frontend /app/frontend
 
 #lets the shell find uvicorn inside the venv.
 ENV PATH="/app/backend/.venv/bin:$PATH"
