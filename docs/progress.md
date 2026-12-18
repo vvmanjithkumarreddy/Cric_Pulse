@@ -1,31 +1,96 @@
 # Deployment progress (Docker, EC2, GitHub Actions)
 
-Last updated: 2026-12-17 (**CI done**). Merged to `main`: PR #1 (steps 1–4), PR #2 (CI `test` job), PR #3 (CI `docker` job).
+Last updated: 2026-12-18 (**plan follows the company's CI/CD guide, scope fixed**). Merged to `main`: PR #1 (steps 1–4), PR #2 (CI `test` job), PR #3 (CI `docker` job). Server steps 5–8 are done.
 
 This file is for picking up work in a new Claude Code session. Read it first, then continue from **Next step**.
 
-## Goal
+## Goal and scope
 
-Deploy CricPulse to an AWS EC2 server and automate it with GitHub Actions:
+Deploy CricPulse to AWS EC2 the way the user's startup does it, following **"CI/CD Pipeline: End-to-End Guide" v1.0**, the PDF the user shared on 2026-12-18. **Target: live within 1–2 days (by 2026-12-20).**
 
-- **CI:** on every pull request into `main`, run pytest, build the Docker image, start the container and check `/api/health`.
-- **CD:** after a merge to `main`, SSH into EC2, run `git pull` and `docker compose up -d --build`, then check `/api/health`.
+The pipeline: feature branch → PR → CI → merge to protected `main` → CD builds the image and pushes it to **ghcr.io** with a `sha-xxxxxxx` tag → the deploy job SSHes into EC2 and runs `./deploy.sh sha-xxxxxxx` → the server pulls the image, restarts, health-checks, and rolls back if the check fails.
 
-Setup:
+**Scope (user, 2026-12-18): the guide is a reference, not a script. Follow most of it, sized for this project, and get deployed first; extra security comes later if needed.** Don't propose extra services or tools (RDS, S3/CloudFront, OIDC, Kubernetes, a second image, etc.). Anything not in "Must do" waits until after go-live, and only if the user asks.
 
-- Repo: https://github.com/vvmanjithkumarreddy/Cric_Pulse (public).
-- Server: EC2 Ubuntu 24.04, t3.micro.
-- Domain: a DuckDNS subdomain.
-- Docker Desktop is installed on the Mac.
-- `gh` CLI is not installed.
+Decisions (2026-12-18):
+
+| Topic | Decision |
+|---|---|
+| Database | Postgres stays a `postgres:16` container on EC2 (the `db` service, `pgdata` volume), as in the current compose file |
+| Frontend | **FastAPI serves `frontend/` from the same image** (`StaticFiles`). One app container, the same shape as the guide. One image tag covers API and frontend, so rollback covers both. `api.js` already uses `""` as the API base off port 5500, so no CORS is needed. |
+| Image | `ghcr.io/vvmanjithkumarreddy/cric_pulse` (**lowercase**; the repo name `Cric_Pulse` isn't). Make the package **public** (the repo is public and the image has no secrets), so the server needs no ghcr login or PAT. |
+| Server layout | `/opt/cricpulse/` owned by a new `deploy` user (docker group, no sudo): `docker-compose.yml`, `deploy.sh`, `.env`, `.current_tag`, `.previous_tag`, `db/schema.sql`, `db/seed.sql`. No git clone; `/srv/cricpulse` is removed after the first deploy works. |
+| SSH from GitHub | The guide's way (§9.5): the deploy job SSHes in as `deploy`. Secrets in a GitHub Environment `production`. Port 22 must be opened to `0.0.0.0/0` in the security group (step 12), because GitHub's runners use changing IPs. Login stays key-only (the Ubuntu EC2 default). |
+| Security | **Deploy first, extra hardening later** (user, 2026-12-18). Keep what exists: AWS security group, key-only SSH, containers bound to `127.0.0.1`, `.env` `chmod 600`, non-root container user, plus nginx `server_tokens off`, login `limit_req` and HTTPS. No ufw, no fail2ban for now. |
+| Ports | api `127.0.0.1:8001:8000`; host nginx proxies everything to 8001. Health URL `http://127.0.0.1:8001/api/health`. |
+| Health check in the container | `python:3.12-slim` has no `wget`/`curl`, so use `python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"` |
+| Branch protection | Keep 0 approvals (solo). Keep CI job names `test` and `docker` (they are the required checks). |
+
+Setup: repo https://github.com/vvmanjithkumarreddy/Cric_Pulse (public). EC2 Ubuntu 24.04, t3.micro (amd64), Elastic IP **54.206.1.7**, **cricpulse.duckdns.org**, `ssh cricpulse` from the Mac. Docker Desktop on the Mac; no `gh` CLI.
 
 ## How to work with the user
 
-- This is their first end-to-end project and their first deployment. They want to learn so they can do it alone next time.
-- **They write the files** (Dockerfile, compose file, workflows). Claude explains each section first, then reviews and tests what they wrote.
-- Keep explanations short and clear. When something needs changing, give numbered, exact before/after edits. Tables, small diagrams and analogies work well.
+- This is their first end-to-end project and their first deployment. They want to learn so they can do it alone next time, and do it the company's way.
+- **They write the files** (Dockerfile, compose files, workflows, `deploy.sh`, nginx config). Claude explains each section first, then reviews and tests what they wrote.
+- Keep explanations short and clear. When something needs changing, give numbered, exact before/after edits. Tables and small diagrams work well. **Never use analogies** (user, 2026-12-17: they dislike them). Explain the real thing directly.
+- When a step comes from the guide, say which section (e.g. "guide §9.2"), so they can read along in the PDF.
 - `docs/` stays in git.
 - Commit only when the user asks.
+
+### How to guide (user feedback, 2026-12-16 and 2026-12-17)
+
+The first full explanation for compose, with a table of all the keys and the whole skeleton at once, **overwhelmed the user**. What works instead:
+
+- One **small piece** at a time: a short plain-English explanation, the exact lines to type, then "say done". Check the file, confirm, then give the next piece.
+- Split anything with more than about 3 blanks into sub-pieces (as with 6a/6b/6c in compose).
+- Give the big picture in plain words when asked: Dockerfile = recipe for one image; compose = start the app container and the Postgres container together and connect them.
+- Explain any command before asking them to run it. They asked what `secrets.token_hex(16)` does: random, and hex so it is safe inside the `DATABASE_URL`.
+- Don't read `.env` values. Validate with commands that don't print secrets, e.g. `docker compose config --quiet`. To check `DB_PASSWORD` without printing it:
+  `awk '/^DB_PASSWORD=/{v=substr($0,13); print "length:", length(v), (v ~ /^[0-9a-f]+$/ ? "hex-only" : "NOT hex-only")}' .env`
+  (should print `length: 32 hex-only`; it did on 2026-12-16).
+
+
+## Next step
+
+### 👉 Start of next session
+
+1. **2026-12-18:** the user confirmed they got as far as the nginx welcome page on http://cricpulse.duckdns.org (checked from the Mac: 200, nginx 1.24.0), so the old step 9 was probably **not** run. Confirm in step 3 with `docker ps -a` and `docker volume ls` (expect nothing CricPulse-related). Original note: did the user run `docker compose up -d --build` in `/srv/cricpulse` on 2026-12-17? Check with `ssh cricpulse`, then `cd /srv/cricpulse && docker compose ps` and `docker volume ls`.
+   - If containers are running: `docker compose down` there (**never `-v`**). The volume `cricpulse_pgdata` is reused by the new compose file because it sets `name: cricpulse`.
+   - If nothing ran: no volume yet; the first deploy creates it and loads `schema.sql` + `seed.sql`.
+2. Then step 1 below.
+
+If the instance was stopped: EC2 → Instances → Start (the Elastic IP stays). If SSH times out before step 12, the home IP may have changed: security group → SSH rule → **My IP**.
+
+## Must do (follows the guide), in order
+
+Status: ⬜ to do, 👈 current, ✅ done.
+
+### Day 1: code changes and server prep
+
+| # | What | Guide | Status |
+|---|---|---|---|
+| 1 | **Merge the pending notes.** On `feature/server`: the unpushed commit `cbbe08a` + edits to this file. Commit (when the user says), push, PR, CI green, merge. | §5, §7 | 👈 |
+| 2 | **Frontend inside the image** (new branch `feature/frontend-in-image`, one PR). (a) User adds to `backend/app/main.py`, **after** all `include_router` lines: `app.mount("/", StaticFiles(directory=<repo root>/frontend, html=True), name="frontend")`, with the path built from `Path(__file__).resolve().parents[2]` like `config.py`. Routes registered first win, so `/api/...` still reaches the routers. (b) Dockerfile: `COPY frontend /app/frontend`. (c) `.dockerignore`: remove the `frontend` line (keep `frontend/serve.py` out if wanted). Test locally: `docker compose up -d --build`, open `http://127.0.0.1:8001/`, check pages, login, a match page. pytest still passes. | §3, §4 | ⬜ |
+| 3 | **`deploy` user and folder.** `sudo adduser --disabled-password --gecos "" deploy`, `sudo usermod -aG docker deploy`. `sudo mkdir -p /opt/cricpulse/db`, move `/srv/cricpulse/.env` there, copy `db/schema.sql` + `db/seed.sql` into `/opt/cricpulse/db/`, `sudo chown -R deploy:deploy /opt/cricpulse`, check `.env` is still `-rw-------`. | §2.3 | ⬜ |
+| 4 | **Actions deploy key.** On the Mac: `ssh-keygen -t ed25519 -f ./actions_deploy_key -C "github-actions-deploy" -N ""`. Put the `.pub` line in `/home/deploy/.ssh/authorized_keys` (dir `700`, file `600`, owner `deploy`). Test: `ssh -i ./actions_deploy_key deploy@54.206.1.7 "docker ps"`. | §2.4 | ⬜ |
+| 5 | **GitHub secrets.** Settings → Environments → new **`production`**; secrets `SSH_HOST` = 54.206.1.7, `SSH_USER` = deploy, `SSH_PRIVATE_KEY` = whole private key file. Then delete the local `actions_deploy_key` files. | §2.5 | ⬜ |
+| 6 | **`cd.yml`, build-and-push job only** (branch `feature/cd`). Guide §8 file, first job: `on: push: branches: [main]` + `workflow_dispatch`; `concurrency: production-deploy`, `cancel-in-progress: false`; `permissions: contents: read, packages: write`; checkout `@v7`; short-SHA output `image_tag`; buildx; `docker/login-action` with `GITHUB_TOKEN`; `docker/metadata-action` (`type=sha,format=short` + `latest`); `docker/build-push-action` with `push: true`. Merge → check GitHub → Packages for `sha-xxxxxxx` and `latest` → set the package to **public**. | §8 | ⬜ |
+
+### Day 2: deploy and automate
+
+| # | What | Guide | Status |
+|---|---|---|---|
+| 7 | **Server compose file** `/opt/cricpulse/docker-compose.yml` (as `deploy`). Copy of the repo's compose with: `name: cricpulse` at the top; api `image: ghcr.io/vvmanjithkumarreddy/cric_pulse:${TAG:-latest}` instead of `build: .`; api `healthcheck:` (Python one-liner); api `logging:` json-file, `max-size: "10m"`, `max-file: "3"`. db unchanged. `docker compose config --quiet`. | §9.1 | ⬜ |
+| 8 | **`deploy.sh`** from guide §9.2 with `APP_DIR=/opt/cricpulse`, `HEALTH_URL=http://127.0.0.1:8001/api/health`. `chmod +x`. | §9.2 | ⬜ |
+| 9 | **First deploy by hand** as `deploy`: `./deploy.sh sha-xxxxxxx`; `docker compose ps` (both healthy); `curl -i 127.0.0.1:8001/api/health`, `/api/teams`, `/` (HTML). Then `rm -rf /srv/cricpulse` (as ubuntu, with sudo). | §9.3 | ⬜ |
+| 10 | **nginx** site `/etc/nginx/sites-available/cricpulse`: guide §9.4 block with `server_name cricpulse.duckdns.org`, `location /` → `proxy_pass http://127.0.0.1:8001` + the four `proxy_set_header` lines; plus `server_tokens off;` and a `limit_req` zone on `location /api/auth/login`. Link it, remove `sites-enabled/default`, `sudo nginx -t && sudo systemctl reload nginx`. | §9.4 | ⬜ |
+| 11 | **HTTPS:** `sudo certbot --nginx -d cricpulse.duckdns.org`. Check `https://cricpulse.duckdns.org` in the browser and the admin login. Don't use the admin login before 10 and 11 are done. | §9.4 | ⬜ |
+| 12 | **Deploy job** in `cd.yml`: `needs: build-and-push`, `environment: production`, `appleboy/ssh-action@v1` with host/username/key from secrets, script `cd /opt/cricpulse && ./deploy.sh ${{ needs.build-and-push.outputs.image_tag }}`. **First** change the security group's SSH rule source from My IP to `0.0.0.0/0` (Anywhere-IPv4), or the job times out. Prove it with one small visible change through the whole flow (guide §11). | §8, §11 | ⬜ |
+| 13 | **Rollback drill once:** `./deploy.sh $(cat .previous_tag)`, check the site, then redeploy the current tag. Tick the guide's go-live checklist (§14.2) for what applies. | §10.2 | ⬜ |
+
+## After go-live (only if the user asks)
+
+From the guide, not needed to be live: ufw firewall, fail2ban + an `sshd -T` check, CI lint step, `permissions`/`concurrency` in `ci.yml`, PR template, squash-only + auto-delete branches, Dockerfile `HEALTHCHECK`, host-key `fingerprint:` pinning, a `pg_dump` backup cron, an uptime check, Dependabot, ghcr cleanup. Schema changes later: Postgres only runs `db/*.sql` on an empty volume, so apply changes to production by hand, before the deploy that needs them.
 
 ## Done
 
@@ -70,119 +135,66 @@ The user wrote both. The image builds and runs.
 
 ### 4. `docker-compose.yml` (project root)
 
-The user wrote it piece by piece (2026-12-17). Merged to `main` in PR #1.
+The user wrote it piece by piece (2026-12-17). Merged to `main` in PR #1. It stays the **local** compose file (`build: .`); the server gets its own file in step 9.
 
 - `db`: `postgres:16`, env from `${DB_PASSWORD}`, `pgdata` volume, `schema.sql` / `seed.sql` mounted read-only into `/docker-entrypoint-initdb.d/` as `1-` and `2-`, healthcheck `pg_isready -h localhost -U cricket_dev -d cricbuzz`, no published ports.
 - `api`: `build: .`, `env_file: .env`, `DATABASE_URL` overridden to host `db`, ports `127.0.0.1:8001:8000`, `depends_on: db: condition: service_healthy`.
 - Tested: `docker compose config --quiet` passes; `up -d --build` gives db healthy; `/api/health`, `/api/teams` and the **admin login** all work through Compose.
 - Vocabulary given for their notes: service, container, stack, "bring up / bring down".
-- Explanations that landed: initdb.d = "the image's drop box", the same as running `psql -f` by hand in Phase 1; `localhost` inside a box means the box itself.
 
-### Concepts already explained
+### 5–8. Server (2026-12-17)
 
-Don't repeat these unless the user asks:
+- **5. Network.** 5a Elastic IP **54.206.1.7** (ap-southeast-2, Sydney). 5b security group: 22 from "My IP", 80 and 443 from anywhere, nothing else (8000 and 5432 closed; checked with `nc -z -G 3`). 5c key moved to `~/.ssh/cricpulse_keypair.pem`, `chmod 400` (ssh rejects `-rw-r--r--`); first login worked (`ubuntu@ip-172-31-46-64`, the private-IP hostname 172.31.46.64; the Elastic IP lives on AWS's edge). Finder: ⌘⇧G `~/.ssh`, or ⌘⇧. for hidden files.
+- **6. DNS.** **cricpulse.duckdns.org** → 54.206.1.7, set by hand on duckdns.org (it first held the home IP), checked with `dig +short`.
+- **7. Software.** 7a 2 GB swap file (`fallocate`, `chmod 600`, `mkswap`, `swapon`, `/etc/fstab`). 7b `apt update && apt upgrade -y` (no reboot needed); Docker 29.10.2 + Compose v5.8.1 from Docker's apt repo; `ubuntu` in the `docker` group, `hello-world` ran without sudo (amd64). 7c nginx 1.24.0 + certbot + python3-certbot-nginx; `http://cricpulse.duckdns.org` serves "Welcome to nginx!". The `Server: nginx/1.24.0 (Ubuntu)` header shows the version, hence `server_tokens off;` in step 12.
+- **Disk.** The 6.7 GB root was too small; EBS grown to 20 GB (EC2 → Volumes → Modify, then `growpart /dev/nvme0n1 1` + `resize2fs /dev/nvme0n1p1`). `df -h /`: 19G, 4.7G used, 14G free. Ignore the "New release 26.04" message; stay on 24.04 LTS.
+- **8. Code and `.env`.** Cloned to `/srv/cricpulse` at `99ec635` (not `~/`, because Ubuntu 24.04 home folders are mode 750 and nginx's `www-data` couldn't read them). **This clone is superseded by `/opt/cricpulse` (step 3).** Production `.env` created with `umask 077` + heredoc, `-rw-------`, 4 values: `ADMIN_USERNAME=admin`, `JWT_SECRET` (64 hex), `DB_PASSWORD` (32 hex), and a new admin password hash made on the Mac with `backend/scripts/hash_password.py`, pasted in single quotes (length 99, checked). Values were generated on the server and never shown. `DATABASE_URL` comes from compose; `CORS_ORIGINS` isn't needed (same origin through nginx).
+- **SSH alias.** SSH froze when idle (`Broken pipe`), fixed with a `Host cricpulse` block in the Mac's `~/.ssh/config` (HostName 54.206.1.7, User ubuntu, IdentityFile `~/.ssh/cricpulse_keypair.pem`, `ServerAliveInterval 60`, `ServerAliveCountMax 3`). Escape a frozen session with Enter `~` `.`.
 
-- Dockerfile vs image vs container, and why layers are cached.
-- Build context, `.dockerignore` and `-t`.
-- RUN vs CMD.
-- WORKDIR and COPY paths.
-- Port mapping `host:container`, and where 8001 comes from.
-- `--rm`, `--env-file`, and `host.docker.internal`.
-- Why a successful build does not prove the app starts, hence the smoke test.
-- What `docker-compose.yml` is.
+### 12. CI (`.github/workflows/ci.yml`) and branch protection (2026-12-17)
 
-### Gotchas found
-
-- `docker run --env-file` keeps quotes as part of the value, so `ADMIN_PASSWORD_HASH='...'` breaks the admin login. Compose strips the quotes, so test the admin login with Compose.
-- Right after `docker run -d`, Docker's port forwarder accepts the connection before uvicorn is listening, so `curl` gets `(52) Empty reply from server`. Plain `--retry` / `--retry-connrefused` doesn't retry that; use `--retry-all-errors`. Found by simulating the CI docker job locally on 2026-12-17.
-- With `--rm`, a container that crashes deletes its own logs. Rerun without `--rm` and use `docker logs`.
-
-
-## Order changed (2026-12-17)
-
-The user asked when CI is normally created. Answer: ideally early, as soon as there is a test, but adding it later is normal. CI only checks future PRs. **The user chose CI first**, because CI doesn't need the server, and the PR that adds `ci.yml` gets checked by it straight away. New order: CI (was step 12), then the server (steps 5–11), then CD (step 13). Branch protection ("require status checks to pass") is mentioned as a follow-up after CI works.
-
-## How to guide (user feedback, 2026-12-16 and 2026-12-17)
-
-The first full explanation for compose, with a table of all the keys and the whole skeleton at once, **overwhelmed the user**. What works instead:
-
-The first full explanation, with a table of all the keys and the whole skeleton at once, **overwhelmed the user**. What works instead:
-
-- One **small piece** at a time: a short plain-English explanation, the exact lines to type, then "say done". Check the file, confirm, then give the next piece.
-- Give the big picture in plain words when asked: Dockerfile = recipe for one box; compose = start the app box and the Postgres box together and connect them; one `docker compose up -d` on EC2. The restaurant analogy (recipe vs the whole table's order) landed well.
-- Explain any command before asking them to run it. They asked what `secrets.token_hex(16)` does: random, and hex so it is safe inside the `DATABASE_URL`.
-- Don't read `.env` values. To check `DB_PASSWORD` without printing it, the user can run:
-  `awk '/^DB_PASSWORD=/{v=substr($0,13); print "length:", length(v), (v ~ /^[0-9a-f]+$/ ? "hex-only" : "NOT hex-only")}' .env`
-  (should print `length: 32 hex-only`). The user ran it on 2026-12-16: `length: 32 hex-only`, so DB_PASSWORD is correct.
-
-- Split anything with more than about 3 blanks into sub-pieces (as with 6a/6b/6c in compose).
-- Validate files with commands that don't print secrets, e.g. `docker compose config --quiet`.
-
-## Next step
-
-**CI (step 12) is done ✅.** PR #3 (`feature/ci` → `main`) ran both jobs on `52382bc`. **CI / test** and **CI / docker** were both green, confirmed through the public API, and it was merged on 2026-12-17.
-
-What happened with the PRs (for context): PR #2 was merged after only the `test` job, and the `docker` commit was pushed afterwards, so it had no PR and no CI run. The user couldn't find a PR (it was under *Closed*). Explained that pushing a branch never creates a PR, and that a merged PR ignores later pushes. The user then opened PR #3.
-
-### 👉 Resume here
-
-1. **Housekeeping: done 2026-12-17.** Local `main` is in sync with `origin/main` (`99ec635`). The user hit "local changes would be overwritten" on `git switch main`; that was fixed with `git stash` / `switch` / `pull` / `stash pop`. `docs/progress.md` was **still uncommitted** at the last check.
-2. **Branch protection: needs fixing.** The user said it was on, but GitHub's public API shows ruleset **`protect_main`** (id 29553783, made 2026-12-15, before CI existed) with:
-   - target `~DEFAULT_BRANCH` ✅; rules: block deletion ✅, block force push ✅, require a PR (0 approvals, fine for a solo repo) ✅;
-   - **`enforcement: disabled`** ❌, so nothing is enforced (`/branches/main` says `protected: false`);
-   - **no "require status checks" rule** ❌, so CI wouldn't block a merge even if it were active.
-
-   Fix in GitHub → Settings → Rules → Rulesets → `protect_main`: set Enforcement status to **Active**; tick **Require status checks to pass** and add `test` and `docker` (GitHub Actions); save. Once active, with an empty bypass list, **direct pushes to `main` are blocked**, so push the progress notes first or send them through a PR. Verify with `curl -s https://api.github.com/repos/vvmanjithkumarreddy/Cric_Pulse/rulesets/29553783` (public, no token needed).
-   - **Second check, 2026-12-17:** a `required_status_checks` rule now exists, but only with `test` (integration 15368 = GitHub Actions); **`docker` is missing**, and **enforcement is still `disabled`**. The notes were still not pushed. The user asked why the checks show "GitHub Actions": the check name is the job name, and GitHub Actions is the *source* (the app that reports the result); see the explanation in chat.
-3. **Part B (server), steps 5–11.**
-
-## CI (`.github/workflows/ci.yml`), reference
-
-### How the file was built (all done 2026-12-17)
+The user chose CI before the server, because CI doesn't need the server and the PR that adds `ci.yml` gets checked by it straight away.
 
 | Piece | What |
 |---|---|
 | 0 | `git switch -c feature/ci` from an up-to-date `main` |
 | 1 | `name: CI`; `on: pull_request: branches: [main]` |
 | 2 | `jobs:` → `test:`, `runs-on: ubuntu-latest` |
-| 3 | `services: postgres:`: `postgres:16`, `POSTGRES_USER: cricket_dev`, `POSTGRES_DB: cricbuzz_test`, `POSTGRES_HOST_AUTH_METHOD: trust` (conftest's `TEST_DB` has no password), ports `5432:5432` (pytest runs on the machine, not in a box, so it needs `localhost`), health flags in `options: >-` |
+| 3 | `services: postgres:`: `postgres:16`, `POSTGRES_USER: cricket_dev`, `POSTGRES_DB: cricbuzz_test`, `POSTGRES_HOST_AUTH_METHOD: trust` (conftest's `TEST_DB` has no password), ports `5432:5432` (pytest runs on the runner, not in a container, so it needs `localhost`), health flags in `options: >-` |
 | 4 | Job-level `env:` with fake `ADMIN_USERNAME`, `ADMIN_PASSWORD_HASH`, `JWT_SECRET`. Settings requires them and there's no `.env`; no test logs in for real, because conftest overrides `require_admin`. `DATABASE_URL` comes from conftest. |
-| 5 | Steps: `actions/checkout@v7`, `astral-sh/setup-uv@v7` with `version: "0.13.9"` (the same as the Dockerfile; v7 is the latest major tag of both), then `uv sync --frozen --python 3.12` and `uv run pytest`, both with `working-directory: backend` |
-| 6 | Second job `docker` with `needs: test` (the user's idea: why build the image if the tests fail; `needs:` comes back in CD). Steps: checkout, `docker build -t cricpulse-api .`, `docker run -d --name cricpulse-test -p 127.0.0.1:8000:8000` with fake `-e` values and a dummy `DATABASE_URL` (fine because `create_engine` is lazy and `/api/health` skips the DB), `curl --fail --silent --show-error --retry 10 --retry-all-errors --retry-delay 2`, then `docker logs cricpulse-test` with `if: failure()` (so no `--rm`) |
-| 7 | Pushed and opened the PR **before** piece 6, because the big picture was still "not clear but better" and seeing a real run helps. Piece 6 went in as a second commit, which shows CI re-running on every push to the PR. |
+| 5 | Steps: `actions/checkout@v7`, `astral-sh/setup-uv@v7` with `version: "0.13.9"` (the same as the Dockerfile), then `uv sync --frozen --python 3.12` and `uv run pytest`, both with `working-directory: backend` |
+| 6 | Second job `docker` with `needs: test`. Steps: checkout, `docker build -t cricpulse-api .`, `docker run -d --name cricpulse-test -p 127.0.0.1:8000:8000` with fake `-e` values and a dummy `DATABASE_URL` (fine because `create_engine` is lazy and `/api/health` skips the DB), `curl --fail --silent --show-error --retry 10 --retry-all-errors --retry-delay 2`, then `docker logs cricpulse-test` with `if: failure()` (so no `--rm`) |
+| 7 | PR #2 merged after only the `test` job; the `docker` commit was pushed afterwards with no PR. Explained that pushing never creates a PR and a merged PR ignores later pushes. PR #3 then ran both jobs green on `52382bc` and was merged. |
 
-### CI concepts already explained
+Branch protection: ruleset **`protect_main`** (id 29553783) is **active** on the default branch. It blocks deletion and force pushes, requires a PR (0 approvals), and requires the checks `test` and `docker` from GitHub Actions (integration 15368). Direct pushes to `main` are rejected. Check with `curl -s https://api.github.com/repos/vvmanjithkumarreddy/Cric_Pulse/rulesets/29553783` (public, no token).
 
-Don't repeat these unless asked:
+## Concepts already explained
 
-- CI doesn't test anything itself: it clones the PR's code onto a fresh machine and runs the user's usual commands. The **exit code** (0 or not) decides ✅/❌. A table comparing "you on your Mac" with "the robot" helped.
-- `.gitignore` (what goes into git) vs `.dockerignore` (what goes into the image). The user thought the tests weren't committed; they are.
-- Job = one machine; jobs run in parallel unless `needs:`. Each job has to check out the code again.
-- `uses:` (a ready-made action, like a library function) vs `run:` (a shell command); `with:` = inputs to an action; `@v7` pins the major version.
+Don't repeat these unless the user asks:
+
+- Dockerfile vs image vs container, and why layers are cached.
+- Build context, `.dockerignore` and `-t`. `.gitignore` (what goes into git) vs `.dockerignore` (what goes into the image).
+- RUN vs CMD. WORKDIR and COPY paths.
+- Port mapping `host:container`, and where 8001 comes from. `localhost` inside a container means the container itself.
+- `--rm`, `--env-file`, and `host.docker.internal`.
+- Why a successful build does not prove the app starts, hence the smoke test.
+- What `docker-compose.yml` is; initdb.d runs the SQL files once, like running `psql -f` by hand in Phase 1.
+- CI clones the PR's code onto a fresh machine and runs the usual commands; the **exit code** decides ✅/❌.
+- Job = one machine; jobs run in parallel unless `needs:`; each job checks out the code again.
+- `uses:` (a ready-made action) vs `run:` (a shell command); `with:` = inputs to an action; `@v7` pins the major version.
 - A service container vs compose's `db`; `env:` at service level vs job level; why `trust` is fine in CI but not in production.
-- Never put real secrets in a workflow file; the real SSH key for CD goes into GitHub Secrets.
-- Parallel jobs vs `needs:`: trade-offs (speed and seeing all failures at once, vs a pipeline and saved minutes).
+- Never put real secrets in a workflow file; CD's SSH key goes into GitHub Secrets.
+- The check name is the job name; "GitHub Actions" is the source app that reports it.
+- SSH key pairs, the host-key fingerprint prompt, why `chmod 400`.
 
-## Remaining plan
+New concepts to explain as they come up (from the guide): registry and image tags (immutable `sha-` vs moving `latest`), `GITHUB_TOKEN` and `permissions:`, job `outputs:` passed through `needs.<job>.outputs`, GitHub Environments, `concurrency`, a non-root deploy user, host-key pinning, `set -euo pipefail`, health-gated rollback, reverse proxy headers, TLS certificates.
 
-**Part B: server**
+## Gotchas found
 
-5. Elastic IP. Security group: port 22 from the user's IP only, 80 and 443 open, **never** 8000 or 5432.
-6. Point the DuckDNS subdomain at the Elastic IP.
-7. Install Docker, the compose plugin, nginx and certbot. Add a 2 GB swap file, because a t3.micro has 1 GB of RAM.
-8. `git clone` the repo. Create a production `.env` with a **new** `JWT_SECRET`, admin password hash and DB password.
-9. `docker compose up -d --build`, then `curl 127.0.0.1:8000/api/health`.
-10. nginx serves `frontend/` and proxies `/api/` to `127.0.0.1:8000`.
-11. `certbot --nginx` for HTTPS. Add nginx `limit_req` on `/api/auth/login`. Set `CORS_ORIGINS` if needed. The admin login must not go live before HTTPS and rate limiting are in place.
-
-**Part C: GitHub Actions.** Step 12 (CI) was moved first and is written; see **Next step** above. Only step 13 (CD) is left.
-
-12. `.github/workflows/ci.yml` runs on pull requests to `main`.
-    - Postgres service container matching conftest: `cricket_dev@localhost:5432/cricbuzz_test` with trust auth.
-    - Dummy env vars: `ADMIN_USERNAME`, `ADMIN_PASSWORD_HASH`, `JWT_SECRET`, `DATABASE_URL`.
-    - Run `uv run pytest`.
-    - `docker build`, run the container in the background, `curl /api/health`.
-13. `.github/workflows/cd.yml` runs on push to `main`.
-    - SSH to EC2, using the key and host from GitHub Secrets.
-    - `git pull && docker compose up -d --build`.
-    - Health check.
+- `docker run --env-file` keeps quotes as part of the value, so `ADMIN_PASSWORD_HASH='...'` breaks the admin login. Compose strips the quotes, so test the admin login with Compose.
+- Right after `docker run -d`, Docker's port forwarder accepts the connection before uvicorn is listening, so `curl` gets `(52) Empty reply from server`. Plain `--retry` / `--retry-connrefused` doesn't retry that; use `--retry-all-errors`. `deploy.sh`'s loop (15 tries × 4 s) handles it the same way.
+- With `--rm`, a container that crashes deletes its own logs. Rerun without `--rm` and use `docker logs`.
+- `awk -F=` misreports the hash length because the hash contains `=`; use `substr($0, index($0,"=")+1)`.
+- ghcr.io image names must be lowercase: `cric_pulse`, not `Cric_Pulse`.
+- `ufw enable` without `ufw allow OpenSSH` first locks you out of SSH.
+- Postgres init scripts only run on an empty volume; `docker compose down -v` deletes the volume and **all production data**. Never use `-v` on the server.
