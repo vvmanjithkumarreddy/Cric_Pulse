@@ -8,8 +8,8 @@
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <header class="site-header"><a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true"></span>Cric<span class="brand-accent">Pulse</span></a><nav><a href="index.html">Home</a><a href="matches.html">Matches</a><a href="teams.html">Teams</a><a href="admin.html" aria-current="page">Admin</a></nav></header>
-  <main>
+  <header class="site-header"><a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true"></span>Cric<span class="brand-accent">Pulse</span></a><nav><a href="index.html">Home</a><a href="matches.html">Matches</a><a href="teams.html">Teams</a></nav><a class="account" href="admin.html" title="Admin login" aria-label="Admin login" aria-current="page"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="9.5" r="3.6" fill="currentColor"/><path d="M5.2 19.2a7.6 7.6 0 0 1 13.6 0" fill="currentColor"/></svg></a></header>
+  <main class="admin-main">
     <div class="admin-bar">
       <h1>Admin</h1>
       <span id="admin-user" class="status" hidden></span>
@@ -18,10 +18,15 @@
     <p id="auth-status" class="status" role="status">Checking your login...</p>
     <!-- Hidden until the backend accepts the token. This only tidies the page:
          the real protection is the backend refusing writes without a token. -->
-    <div id="admin-content" hidden>
-    <nav class="admin-jump" aria-label="Admin sections">
-      <a href="#team-form">Teams</a><a href="#player-form">Players</a><a href="#match-form">Matches</a>
+    <!-- Left: the section menu. Right: one section at a time (js/admin.js shows the one named in the URL, e.g. admin.html#players). -->
+    <div id="admin-content" class="admin-layout" hidden>
+    <nav class="admin-side" aria-label="Admin sections">
+      <a href="#teams" data-section="teams">Teams</a>
+      <a href="#players" data-section="players">Players</a>
+      <a href="#matches" data-section="matches">Matches</a>
     </nav>
+    <div class="admin-panels">
+    <div id="panel-teams" class="admin-panel">
     <!-- No required or maxlength here on purpose: the backend's checks stay visible while learning. -->
     <form id="team-form" class="form-card">
       <h2 id="team-form-heading">Create a team</h2>
@@ -38,6 +43,9 @@
       <p id="team-list-status" class="status" role="status">Loading teams...</p>
       <ul id="team-list" class="admin-list"></ul>
     </section>
+    </div>
+
+    <div id="panel-players" class="admin-panel" hidden>
 
     <form id="player-form" class="form-card">
       <h2 id="player-form-heading">Add a player</h2>
@@ -59,7 +67,7 @@
       <p id="player-form-status" class="status" role="status"></p>
     </form>
     <section>
-      <h2>Players</h2>
+      <h2>All players</h2>
       <p class="status">Pick a team to see its players. Use <strong>Edit</strong> on a row to change a player's team, name or role, or <strong>Delete</strong> to remove them.</p>
       <label class="list-filter">Show players for
         <select id="player-list-team"></select>
@@ -67,6 +75,9 @@
       <p id="player-list-status" class="status" role="status"></p>
       <ul id="player-list" class="admin-list"></ul>
     </section>
+    </div>
+
+    <div id="panel-matches" class="admin-panel" hidden>
 
     <form id="match-form" class="form-card">
       <h2 id="match-form-heading">Create a match</h2>
@@ -86,14 +97,14 @@
       <p id="match-form-status" class="status" role="status"></p>
     </form>
     <section>
-      <h2>Matches</h2>
+      <h2>All matches</h2>
       <p class="status">Upcoming matches can be edited, started or deleted. In a live match, start innings 1 by choosing who bats, then innings 2, and end the match with a result. Completed matches are final.</p>
       <label class="list-filter">Show
         <select id="match-list-filter">
-          <option value="">All matches</option>
+          <option value="live" selected>Live</option>
           <option value="upcoming">Upcoming</option>
-          <option value="live">Live</option>
           <option value="completed">Completed</option>
+          <option value="">All matches</option>
         </select>
       </label>
       <p id="match-list-status" class="status" role="status"></p>
@@ -155,6 +166,8 @@
       <p id="scoring-status" class="status" role="status"></p>
       <div id="scoring-overs" class="recent-overs"></div>
     </section>
+    </div>
+    </div>
     </div>
   </main>
   <script type="module" src="js/admin.js"></script>

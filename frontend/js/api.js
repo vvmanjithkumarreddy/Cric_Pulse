@@ -94,6 +94,8 @@ export const deleteTeam = (teamId) => request(`/api/teams/${teamId}`, { method: 
 export const createPlayer = (player) => request("/api/players", { method: "POST", data: player });
 export const updatePlayer = (playerId, player) => request(`/api/players/${playerId}`, { method: "PUT", data: player });
 export const deletePlayer = (playerId) => request(`/api/players/${playerId}`, { method: "DELETE" });
+// Profile page: the player and their team, career batting and bowling, and the last 5 matches.
+export const getPlayerProfile = (playerId) => request(`/api/players/${encodeURIComponent(playerId)}/profile`);
 
 // status is optional. With a value it becomes a query string: /api/matches?status=live
 export function getMatches(status) {

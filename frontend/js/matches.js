@@ -1,6 +1,6 @@
 import { getMatches } from "./api.js";
 
-const matchList = document.querySelector("#matches");
+const matchArea = document.querySelector("#matches");
 const matchStatus = document.querySelector("#match-status");
 const tabs = document.querySelectorAll(".filter-tabs button");
 let currentStatus = "";
@@ -52,6 +52,51 @@ function matchCard(match) {
   return item;
 }
 
+function matchList(matches) {
+  const list = make("ul", "match-list");
+  list.append(...matches.map(matchCard));
+  return list;
+}
+
+const SHOWN_PER_GROUP = 5;
+const byStart = (a, b) => new Date(a.start_time) - new Date(b.start_time);
+
+// A button that switches to one of the tabs, e.g. "All completed matches →".
+function tabLink(text, status) {
+  const button = make("button", "link-button", text);
+  button.type = "button";
+  button.addEventListener("click", () => showMatches(status));
+  return button;
+}
+
+// The "All" view: every live match, then the 5 latest completed, then the next 5 upcoming,
+// each of the last two with a link to its own tab.
+// There's no "finished at" time, so "latest completed" means the latest start time.
+function matchGroups(matches) {
+  const live = matches.filter((m) => m.status === "live");
+  const completed = matches.filter((m) => m.status === "completed").sort(byStart).reverse();
+  const upcoming = matches.filter((m) => m.status === "upcoming").sort(byStart);
+
+  const group = (title, items, link) => {
+    const section = make("section", "match-group");
+    section.append(make("h2", "", title), matchList(items));
+    if (link) section.append(link);
+    return section;
+  };
+
+  const groups = [];
+  if (live.length) groups.push(group("Live", live));
+  if (completed.length) {
+    groups.push(group("Recently completed", completed.slice(0, SHOWN_PER_GROUP),
+      tabLink("All completed matches →", "completed")));
+  }
+  if (upcoming.length) {
+    groups.push(group("Upcoming", upcoming.slice(0, SHOWN_PER_GROUP),
+      tabLink("All upcoming matches →", "upcoming")));
+  }
+  return groups;
+}
+
 async function showMatches(status) {
   currentStatus = status;
   tabs.forEach((tab) => tab.setAttribute("aria-pressed", String(tab.dataset.status === status)));
@@ -59,11 +104,12 @@ async function showMatches(status) {
   try {
     const matches = await getMatches(status);
     if (currentStatus !== status) return; // another tab was clicked meanwhile
-    matchList.replaceChildren(...matches.map(matchCard));
+    if (status) matchArea.replaceChildren(matchList(matches));
+    else matchArea.replaceChildren(...matchGroups(matches));
     showStatus(matches.length ? "" : (status ? `No ${status} matches.` : "No matches yet."));
   } catch (error) {
     if (currentStatus !== status) return;
-    matchList.replaceChildren();
+    matchArea.replaceChildren();
     showStatus(error.message, true);
   }
 }

@@ -1,6 +1,6 @@
 # Deployment progress (Docker, EC2, GitHub Actions)
 
-Last updated: 2026-12-18 (**plan follows the company's CI/CD guide, scope fixed**). Merged to `main`: PR #1 (steps 1–4), PR #2 (CI `test` job), PR #3 (CI `docker` job). Server steps 5–8 are done.
+Last updated: 2026-12-20 (player profile feature, see **Feature work: player profile**). Deployment as of 2026-12-19: **The site is live at https://cricpulse.duckdns.org** (deployed by hand with `deploy.sh`, HTTPS working). Must-do steps 1–11 are done; merged to `main`: PRs #1–#8 (latest `cbbbc28`, PR #8 nginx config). Left: step 12 (automatic deploy job in CD) and step 13 (rollback drill).
 
 This file is for picking up work in a new Claude Code session. Read it first, then continue from **Next step**.
 
@@ -50,16 +50,67 @@ The first full explanation for compose, with a table of all the keys and the who
   (should print `length: 32 hex-only`; it did on 2026-12-16).
 
 
+## Feature work: player profile (branch `feature/player-profile`, 2026-12-20)
+
+A new page, `player.html`: a player with their team, career batting, career bowling and their last 5 matches, all calculated from `deliveries`. **Nothing is committed yet**; all the files below are uncommitted changes on `feature/player-profile`.
+
+| Part | Who | Status |
+|---|---|---|
+| SQL: `db/queries/player_batting_career.sql`, `player_bowling_career.sql`, `player_recent_matches.sql` | Claude | ✅ |
+| Contract: `GET /api/players/{player_id}/profile` in `docs/api-contract.md`, marked **(built)** | Claude | ✅ |
+| Schemas in `backend/app/schemas.py`: `BattingCareer`, `BowlingCareer`, `RecentMatch`, `PlayerWithTeam` (nests `TeamRead`), `PlayerProfile` (`recent: list[RecentMatch]`) | user | ✅ |
+| Endpoint `show_player_profile` in `backend/app/routers/players.py`: the 3 SQL files loaded once with `text()`, `db.get(Player, ...)` + 404 first, `.one()` for the two career queries, `.all()` for recent | user | ✅ |
+| Tests: 5 profile tests + `scored_client` fixture in `backend/tests/test_players.py` (4 balls: a four, a six, a wide, bowled). Suite: **31 passed** | Claude | ✅ |
+| Frontend: `frontend/player.html`, `js/player.js`, `getPlayerProfile` in `js/api.js`, `playerLink` in `js/cricket.js`, player links from `teams.js` and `match.js`, styles in `style.css` | Claude | ✅ written |
+
+Checked on the real `cricbuzz` data with FastAPI's TestClient: player 10 matches the contract example field for field; ids 1–99 give only 200 or 404; `9999` → 404 `Player not found`; `abc` → 422.
+
+**Next for this feature:**
+1. ✅ The user opened a player page in the browser (2026-12-20). Card headings renamed at their request to "Batting Career Summary" and "Bowling Career Summary" ("Recent matches" unchanged).
+2. When the user asks: commit, push, PR to `main`. CI runs `test` and `docker`; after the merge, CD builds the image and the user deploys it with `deploy.sh` (or with the step 12 deploy job, if it's done first).
+3. Optional cleanup in `schemas.py`: `model_config = ConfigDict(from_attributes=True)` on `PlayerProfile` isn't needed (it's built from a dict, not an ORM object). Harmless.
+
+### Future task: player bio details (planned 2026-12-20, maybe 2026-12-21)
+
+The user wants the top of the player page to show: full name, date of birth with age, birth place, role, team; then the Batting Career Summary, Bowling Career Summary and Recent matches cards (unchanged). Role and team are already shown; the 3 SQL files don't change. Estimate: **2–3 hours** in total.
+
+**Decisions still open (ask first):**
+1. Full name: keep `players.name` (it already holds full names like "Aarav Reddy") or add a separate `full_name` column, with `name` as the short scorecard name?
+2. Seed data: made-up plausible dates of birth and birth places for the 88 players, or NULL and "Not known" on the page?
+
+| Part | Who |
+|---|---|
+| `ALTER TABLE players ADD date_of_birth date, ADD birth_place text` (nullable, because 88 rows exist) + seed data: draft → user reviews → apply to `cricbuzz` and `cricbuzz_test`, save in `schema.sql` / `seed.sql` | Claude drafts, user reviews |
+| `models.py` `Player`: 2 new `Mapped[... \| None]` fields | user |
+| `schemas.py`: new fields in `PlayerCreate` (validate: date of birth not in the future), `PlayerRead`, `PlayerWithTeam`; **age** as a Pydantic `@computed_field` on `PlayerWithTeam` (new concept: explain and give hints) | user |
+| `routers/players.py`: `create_player` and `update_player` copy fields one by one, so each needs 2 more lines. `show_player_profile` needs no change. Gotcha: PUT reuses `PlayerCreate`, so a client that leaves out the optional fields sets them to NULL; the admin form must always send them | user |
+| Tests (new fields, future date of birth → 422, age, PUT keeps the fields), admin player form fields, details block on `player.html`, `api-contract.md` | Claude |
+| **Production:** run the same `ALTER TABLE` by hand on the EC2 Postgres **before** deploying the new image (initdb only runs on an empty volume). Never `down -v` | together |
+
+**Frontend UI changes (2026-12-20, Claude, uncommitted on the same branch):** the "Admin" nav link is gone from all 7 pages; a round account icon (`a.account`, inline SVG) sits at the far right of the header and opens `admin.html`, which redirects to `login.html` when there's no token.
+Admin page split into sections: a left menu (`nav.admin-side`) with Teams / Players / Matches; one `#panel-…` shown at a time, chosen by the URL hash (`admin.html#players`) in `showSection()` in `js/admin.js`. The scoring panel lives in the Matches section; after a reload that reopens it, the page switches to `#matches`. Below 720 px the menu becomes a row of tabs.
+Admin match list: the filter defaults to **Live** (options: Live, Upcoming, Completed, All matches); after creating a match the filter switches to Upcoming so the new match shows.
+Public Matches page, **All** tab: frontend only (no backend change), one `GET /api/matches` call grouped in `matchGroups()` in `js/matches.js`: all Live, then the 5 latest completed (by `start_time`, newest first), then the next 5 upcoming (soonest first); below each of those two groups an "All completed matches →" / "All upcoming matches →" link (no counts) opens that tab. The other tabs are unchanged.
+Match page "Recent" balls strip: a thin vertical line (`span.over-break`) wherever `over_number` changes, from `ballChipsByOver()` in `js/cricket.js` (used by `match.js`; the admin scoring panel already shows one row per over).
+
+**Who writes tests changed on 2026-12-20:** Claude writes the pytest tests for each endpoint the user finishes (CLAUDE.md updated).
+
+**Method taught for choosing types and `None` in Read schemas** (the user wants to reuse it):
+- Raw SQL (`text()`): open the `.sql` file in the pgAdmin Query Tool on `cricbuzz`, replace `:player_id` with a number (don't save the file), run it. The column headers show each type; `[null]` cells show NULLs. Run it for an id with no data and for one with data. Then read each expression in the final `SELECT`: `count()` and `coalesce()` are never NULL; `sum()`, `max()`, `min()`, `array_agg(...)[1]`, `x / nullif(y, 0)`, `LEFT JOIN` columns and `CASE` without `ELSE` can be NULL. Reading the SQL decides; the sample rows only confirm.
+- ORM: the table's NOT NULL settings decide (pgAdmin: table → Columns → Properties → Constraints, or Scripts → CREATE Script).
+- One aggregate row with no `GROUP BY` → one object and `.one()`; anything else → `list[...]` and `.all()`, empty list for no rows.
+
+**Concepts explained in this work:** `response_model` filters the output (that's why `team_id` doesn't appear in `player`); `db.get()` needs the class `Player`, not an instance; `.one()` vs `.all()`; FastAPI's generic `{"detail":"Not Found"}` means no route matched (a typo in the path), not your own 404.
+
 ## Next step
 
 ### 👉 Start of next session
 
-1. **2026-12-18:** the user confirmed they got as far as the nginx welcome page on http://cricpulse.duckdns.org (checked from the Mac: 200, nginx 1.24.0), so the old step 9 was probably **not** run. Confirm in step 3 with `docker ps -a` and `docker volume ls` (expect nothing CricPulse-related). Original note: did the user run `docker compose up -d --build` in `/srv/cricpulse` on 2026-12-17? Check with `ssh cricpulse`, then `cd /srv/cricpulse && docker compose ps` and `docker volume ls`.
-   - If containers are running: `docker compose down` there (**never `-v`**). The volume `cricpulse_pgdata` is reused by the new compose file because it sets `name: cricpulse`.
-   - If nothing ran: no volume yet; the first deploy creates it and loads `schema.sql` + `seed.sql`.
-2. Then step 1 below.
-
-If the instance was stopped: EC2 → Instances → Start (the Elastic IP stays). If SSH times out before step 12, the home IP may have changed: security group → SSH rule → **My IP**.
+0. **2026-12-20:** the player profile feature is built and tested but not committed; see **Feature work: player profile** above for what's left. On 2026-12-20 the user moved on to frontend UI changes (Claude writes the frontend). The **player bio details** future task above is planned for when the user is ready, possibly 2026-12-21; ask the two open decisions first. Otherwise ask whether to commit the profile or continue with step 12.
+1. **2026-12-19:** the user confirmed the site is live and working at https://cricpulse.duckdns.org. Checked from the Mac: `/` 200 over HTTPS, `Server: nginx` (no version), `/api/health` → `{"status":"ok"}`.
+2. `ssh cricpulse` from the Mac **timed out** on 2026-12-19. Most likely the home IP changed and the security group's SSH rule is still "My IP". Step 12 changes that rule to `0.0.0.0/0` anyway; until then, fix it with security group → SSH rule → **My IP**. If the instance was stopped: EC2 → Instances → Start (the Elastic IP stays).
+3. Then step 12 below: new branch `feature/cd-deploy` from an up-to-date `main`. `cd.yml` still has only the `build-and-push` job (it already outputs `image_tag`).
+4. Housekeeping when convenient: remote branches `feature/deploy-files` and `feature/nginx-config` are merged and can be deleted on GitHub; a local branch `backup-before-pull` exists (ask the user before deleting it). Delete `~/.ssh/actions_deploy_key*` on the Mac only after step 12 works.
 
 ## Must do (follows the guide), in order
 
@@ -83,9 +134,10 @@ Status: ⬜ to do, 👈 current, ✅ done.
 | 7 | **Production compose file, kept in the repo** (decided 2026-12-18: the user wants it versioned and copied automatically, not hand-edited on the server). Branch `feature/deploy-files`, file **`deploy/docker-compose.yml`**: the dev compose with `name: cricpulse`; api `image: ghcr.io/vvmanjithkumarreddy/cric_pulse:${TAG:-latest}` instead of `build: .`; api Python `healthcheck:`; api `logging:` json-file 10m × 3. Its `./db/...` mounts resolve on the server to `/opt/cricpulse/db/`. **Done 2026-12-18:** `/srv/cricpulse` deleted. The user first edited the root compose; Claude moved it to `deploy/` and restored the root file (the root file stays the dev file with `build: .` and the `cric_pulse_pgdata` local volume). Validated with a dummy `.env` in a scratch folder, because `env_file: .env` resolves next to the compose file (`deploy/.env` doesn't exist on the Mac; on the server it's `/opt/cricpulse/.env`). | §9.1 | ✅ |
 | 8 | **`deploy/deploy.sh`** in the repo, from guide §9.2 with `APP_DIR=/opt/cricpulse`, `HEALTH_URL=http://127.0.0.1:8001/api/health`; committed as executable (`chmod +x` before `git add`). PR, merge. Then copy both files to the server once by hand from the Mac: `scp -i ~/.ssh/actions_deploy_key -o IdentitiesOnly=yes deploy/docker-compose.yml deploy/deploy.sh deploy@54.206.1.7:/opt/cricpulse/`. **(ours)** on failure it also prints `docker compose logs --tail 50 api` before rolling back. **Done 2026-12-18:** PR #7 (`21b9e0c`), `deploy.sh` stored as `100755`; CD pushed `sha-21b9e0c`. | §9.2 | ✅ |
 | 9 | **First deploy by hand** as `deploy`: `./deploy.sh sha-xxxxxxx`; `docker compose ps` (both healthy); `curl -i 127.0.0.1:8001/api/health`, `/api/teams`, `/` (HTML). **Done 2026-12-18:** `sha-21b9e0c` deployed, api + db healthy, `/api/health` ok, `/` 200, `/api/teams` returns seed teams; `.current_tag` = sha-21b9e0c, `.previous_tag` = latest. Note: as `ubuntu`, `docker compose ps` fails with `.env: permission denied` (correct, `.env` is deploy-only); run compose commands after `sudo -iu deploy`, or use `docker ps`. | §9.3 | ✅ |
-| 10 | **nginx** site `/etc/nginx/sites-available/cricpulse`: guide §9.4 block with `server_name cricpulse.duckdns.org`, `location /` → `proxy_pass http://127.0.0.1:8001` + the four `proxy_set_header` lines; plus `server_tokens off;` and a `limit_req` zone on `location /api/auth/login`. Link it, remove `sites-enabled/default`, `sudo nginx -t && sudo systemctl reload nginx`. **Decided 2026-12-18:** the file lives in the repo at `deploy/nginx/cricpulse.conf` (created by Claude at the user's request); installed with `scp deploy/nginx/cricpulse.conf cricpulse:/tmp/` + `sudo install -m 644 /tmp/cricpulse.conf /etc/nginx/sites-available/cricpulse`. Not copied by CD (needs sudo; `deploy` has none). After certbot edits it in step 11, copy the server version back into the repo, then one PR for both. **Done 2026-12-18:** http://cricpulse.duckdns.org serves CricPulse, `Server: nginx` (no version), `/api/health` ok through nginx; only `cricpulse` in sites-enabled. Gotcha: the user ran the sudo commands inside the `deploy` shell; `deploy` has no sudo and no password, and pasted lines were eaten as password attempts. Use `ubuntu@` for sudo work, `deploy@` for compose/deploy.sh. | §9.4 | ✅ |
+| 10 | **nginx** site `/etc/nginx/sites-available/cricpulse`: guide §9.4 block with `server_name cricpulse.duckdns.org`, `location /` → `proxy_pass http://127.0.0.1:8001` + the four `proxy_set_header` lines; plus `server_tokens off;` and a `limit_req` zone on `location /api/auth/login`. Link it, remove `sites-enabled/default`, `sudo nginx -t && sudo systemctl reload nginx`. **Decided 2026-12-18:** the file lives in the repo at `deploy/nginx/cricpulse.conf` (created by Claude at the user's request); installed with `scp deploy/nginx/cricpulse.conf cricpulse:/tmp/` + `sudo install -m 644 /tmp/cricpulse.conf /etc/nginx/sites-available/cricpulse`. Not copied by CD (needs sudo; `deploy` has none). After certbot edits it in step 11, copy the server version back into the repo, then one PR for both. **Merged in PR #8 (`cbbbc28`, 2026-12-18).** **Done 2026-12-18:** http://cricpulse.duckdns.org serves CricPulse, `Server: nginx` (no version), `/api/health` ok through nginx; only `cricpulse` in sites-enabled. Gotcha: the user ran the sudo commands inside the `deploy` shell; `deploy` has no sudo and no password, and pasted lines were eaten as password attempts. Use `ubuntu@` for sudo work, `deploy@` for compose/deploy.sh. | §9.4 | ✅ |
 | 11 | **HTTPS:** `sudo certbot --nginx -d cricpulse.duckdns.org`. Check `https://cricpulse.duckdns.org` in the browser and the admin login. Don't use the admin login before 10 and 11 are done. **Done 2026-12-18:** Let's Encrypt cert (issuer YE1, expires 2027-03-18), http → 301 → https, `/api/health` ok over https, `certbot renew --dry-run` succeeded. Certbot's edited file copied back to `deploy/nginx/cricpulse.conf`; `server_tokens off;` moved to the top of the file (http level), because certbot's new port-80 redirect block still showed `nginx/1.24.0 (Ubuntu)`. | §9.4 | ✅ |
-| 12 | **Deploy job** in `cd.yml`: `needs: build-and-push`, `environment: production`, `appleboy/ssh-action@v1` with host/username/key from secrets, script `cd /opt/cricpulse && ./deploy.sh ${{ needs.build-and-push.outputs.image_tag }}`. Before the ssh step, an `appleboy/scp-action` step copies `deploy/docker-compose.yml` and `deploy/deploy.sh` to `/opt/cricpulse` (`strip_components: 1`), so every deploy uses the files from the merged commit. **First** change the security group's SSH rule source from My IP to `0.0.0.0/0` (Anywhere-IPv4), or the job times out. Prove it with one small visible change through the whole flow (guide §11). | §8, §11 | ⬜ |
+| 12 | **Deploy job** in `cd.yml`: `needs: build-and-push`, `environment: production`, `appleboy/ssh-action@v1` with host/username/key from secrets, script `cd /opt/cricpulse && ./deploy.sh ${{ needs.build-and-push.outputs.image_tag }}`. Before the ssh step, an `appleboy/scp-action` step copies `deploy/docker-compose.yml` and `deploy/deploy.sh` to `/opt/cricpulse` (`strip_components: 1`), so every deploy uses the files from the merged commit. **First** change the security group's SSH rule source from My IP to `0.0.0.0/0` (Anywhere-IPv4), or the job times out. Prove it with one small visible change through the whole flow (guide §11). | §8, §11 | 👈 |
+| 12b | **Approval before going live** (decided 2026-12-20): GitHub → Settings → Environments → `production` → **Required reviewers** = the user ("Prevent self-review" off, because they're the only reviewer); **Deployment branches** = `main` only. Move `concurrency:` from the top of `cd.yml` onto the `deploy` job, so a run waiting for approval doesn't hold up the next build. The deploy job then waits until the user clicks **Review deployments → Approve and deploy** on the Actions run. | §8 | ⬜ |
 | 13 | **Rollback drill once:** `./deploy.sh $(cat .previous_tag)`, check the site, then redeploy the current tag. Tick the guide's go-live checklist (§14.2) for what applies. | §10.2 | ⬜ |
 
 ## After go-live (only if the user asks)
@@ -135,7 +187,7 @@ The user wrote both. The image builds and runs.
 
 ### 4. `docker-compose.yml` (project root)
 
-The user wrote it piece by piece (2026-12-17). Merged to `main` in PR #1. It stays the **local** compose file (`build: .`); the server gets its own file in step 9.
+The user wrote it piece by piece (2026-12-17). Merged to `main` in PR #1. It stays the **local** compose file (`build: .`); the server gets its own file, `deploy/docker-compose.yml` (step 7).
 
 - `db`: `postgres:16`, env from `${DB_PASSWORD}`, `pgdata` volume, `schema.sql` / `seed.sql` mounted read-only into `/docker-entrypoint-initdb.d/` as `1-` and `2-`, healthcheck `pg_isready -h localhost -U cricket_dev -d cricbuzz`, no published ports.
 - `api`: `build: .`, `env_file: .env`, `DATABASE_URL` overridden to host `db`, ports `127.0.0.1:8001:8000`, `depends_on: db: condition: service_healthy`.
@@ -146,7 +198,7 @@ The user wrote it piece by piece (2026-12-17). Merged to `main` in PR #1. It sta
 
 - **5. Network.** 5a Elastic IP **54.206.1.7** (ap-southeast-2, Sydney). 5b security group: 22 from "My IP", 80 and 443 from anywhere, nothing else (8000 and 5432 closed; checked with `nc -z -G 3`). 5c key moved to `~/.ssh/cricpulse_keypair.pem`, `chmod 400` (ssh rejects `-rw-r--r--`); first login worked (`ubuntu@ip-172-31-46-64`, the private-IP hostname 172.31.46.64; the Elastic IP lives on AWS's edge). Finder: ⌘⇧G `~/.ssh`, or ⌘⇧. for hidden files.
 - **6. DNS.** **cricpulse.duckdns.org** → 54.206.1.7, set by hand on duckdns.org (it first held the home IP), checked with `dig +short`.
-- **7. Software.** 7a 2 GB swap file (`fallocate`, `chmod 600`, `mkswap`, `swapon`, `/etc/fstab`). 7b `apt update && apt upgrade -y` (no reboot needed); Docker 29.10.2 + Compose v5.8.1 from Docker's apt repo; `ubuntu` in the `docker` group, `hello-world` ran without sudo (amd64). 7c nginx 1.24.0 + certbot + python3-certbot-nginx; `http://cricpulse.duckdns.org` serves "Welcome to nginx!". The `Server: nginx/1.24.0 (Ubuntu)` header shows the version, hence `server_tokens off;` in step 12.
+- **7. Software.** 7a 2 GB swap file (`fallocate`, `chmod 600`, `mkswap`, `swapon`, `/etc/fstab`). 7b `apt update && apt upgrade -y` (no reboot needed); Docker 29.10.2 + Compose v5.8.1 from Docker's apt repo; `ubuntu` in the `docker` group, `hello-world` ran without sudo (amd64). 7c nginx 1.24.0 + certbot + python3-certbot-nginx; `http://cricpulse.duckdns.org` serves "Welcome to nginx!". The `Server: nginx/1.24.0 (Ubuntu)` header shows the version, hence `server_tokens off;` in step 10.
 - **Disk.** The 6.7 GB root was too small; EBS grown to 20 GB (EC2 → Volumes → Modify, then `growpart /dev/nvme0n1 1` + `resize2fs /dev/nvme0n1p1`). `df -h /`: 19G, 4.7G used, 14G free. Ignore the "New release 26.04" message; stay on 24.04 LTS.
 - **8. Code and `.env`.** Cloned to `/srv/cricpulse` at `99ec635` (not `~/`, because Ubuntu 24.04 home folders are mode 750 and nginx's `www-data` couldn't read them). **This clone is superseded by `/opt/cricpulse` (step 3).** Production `.env` created with `umask 077` + heredoc, `-rw-------`, 4 values: `ADMIN_USERNAME=admin`, `JWT_SECRET` (64 hex), `DB_PASSWORD` (32 hex), and a new admin password hash made on the Mac with `backend/scripts/hash_password.py`, pasted in single quotes (length 99, checked). Values were generated on the server and never shown. `DATABASE_URL` comes from compose; `CORS_ORIGINS` isn't needed (same origin through nginx).
 - **SSH alias.** SSH froze when idle (`Broken pipe`), fixed with a `Host cricpulse` block in the Mac's `~/.ssh/config` (HostName 54.206.1.7, User ubuntu, IdentityFile `~/.ssh/cricpulse_keypair.pem`, `ServerAliveInterval 60`, `ServerAliveCountMax 3`). Escape a frozen session with Enter `~` `.`.

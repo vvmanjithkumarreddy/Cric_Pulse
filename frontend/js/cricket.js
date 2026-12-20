@@ -1,4 +1,4 @@
-// Small cricket helpers shared by the admin scoring panel and the public match page.
+// Small cricket helpers shared by the admin scoring panel, the public match page and the player pages.
 
 // A legal ball counts towards the over. Wides and no-balls are bowled again.
 export const isLegal = (ball) =>
@@ -34,4 +34,30 @@ export function ballChip(ball) {
   chip.textContent = ballLabel(ball);
   chip.title = `Over ${ball.over_number}.${ball.ball_number}`;
   return chip;
+}
+
+// A strip of ball chips with a thin line wherever a new over starts.
+// The line is only for the eye; each chip's tooltip still says "Over 9.3".
+export function ballChipsByOver(balls) {
+  const nodes = [];
+  balls.forEach((ball, i) => {
+    if (i > 0 && ball.over_number !== balls[i - 1].over_number) {
+      const line = document.createElement("span");
+      line.className = "over-break";
+      line.setAttribute("aria-hidden", "true");
+      nodes.push(line);
+    }
+    nodes.push(ballChip(ball));
+  });
+  return nodes;
+}
+
+// A player's name as a link to their profile page (player.html?id=7).
+// Used by the match scorecard and the team player list.
+export function playerLink(playerId, name) {
+  const link = document.createElement("a");
+  link.className = "player-link";
+  link.href = `player.html?id=${encodeURIComponent(playerId)}`;
+  link.textContent = name; // textContent, so a name from the database can never run as code
+  return link;
 }

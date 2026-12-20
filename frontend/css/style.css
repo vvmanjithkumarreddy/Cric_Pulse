@@ -152,8 +152,6 @@ body.home .site-footer { margin-top: auto; }
 .admin-bar #logout { margin-left: auto; }
 
 /* Admin: jump links to each section, and the match list. */
-.admin-jump { display: flex; gap: 16px; margin-bottom: 24px; }
-.admin-jump a { color: var(--accent); font-weight: 600; }
 .form-card { scroll-margin-top: 16px; }
 .match-admin-list { max-width: 760px; }
 .match-admin-list li { flex-wrap: wrap; }
@@ -203,3 +201,51 @@ body.home .site-footer { margin-top: auto; }
 .chase-line { margin: 0 0 8px; color: #a12622; font-weight: 600; }
 .recent-balls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 8px; }
 .recent-label { margin-right: 4px; color: var(--muted); font-size: 0.85rem; font-weight: 600; }
+
+/* Player links (scorecard, team list) and the player profile page */
+.player-link { color: inherit; text-decoration: none; }
+.player-link:hover { color: var(--accent); text-decoration: underline; }
+.player-link:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.profile-header { margin-bottom: 24px; }
+.profile-header h1 { margin: 0 0 4px; }
+.profile-meta { margin: 0; color: var(--muted); }
+.profile-meta .role { color: var(--ink); font-weight: 600; }
+.profile-meta a { color: var(--accent); font-weight: 600; }
+.stats-card h2 { margin: 0; }
+.stats-card .status { margin: 8px 0 0; }
+.scorecard a { color: var(--accent); font-weight: 600; }
+.scorecard a.player-link { color: inherit; font-weight: 400; }
+.scorecard a.player-link:hover { color: var(--accent); }
+
+/* Account icon at the far right of the header: opens admin.html, which sends you to login.html when not logged in. */
+.site-header .account { margin-left: auto; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; opacity: 0.9; }
+.site-header .account:hover, .site-header .account[aria-current="page"] { opacity: 1; background: rgba(255, 255, 255, 0.15); text-decoration: none; }
+.site-header .account:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+/* Admin page: section menu on the left, one section on the right. */
+main.admin-main { max-width: 1180px; }
+.admin-layout { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 28px; align-items: start; }
+.admin-side { position: sticky; top: 16px; display: flex; flex-direction: column; padding: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+.admin-side a { padding: 10px 14px; border-left: 3px solid transparent; border-radius: 4px; color: var(--ink); font-weight: 600; text-decoration: none; }
+.admin-side a:hover { background: var(--page); }
+.admin-side a[aria-current="page"] { background: var(--page); border-left-color: var(--accent); color: var(--accent); }
+.admin-side a:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+.admin-panel > .form-card:first-child { margin-top: 0; }
+/* Narrow screens: the menu becomes a row of tabs above the section. */
+@media (max-width: 720px) {
+  .admin-layout { grid-template-columns: 1fr; gap: 16px; }
+  .admin-side { position: static; flex-direction: row; }
+  .admin-side a { flex: 1; text-align: center; border-left: 0; border-bottom: 3px solid transparent; }
+  .admin-side a[aria-current="page"] { border-bottom-color: var(--accent); }
+}
+
+/* Matches page, "All" view: one group per status. */
+.match-group + .match-group { margin-top: 8px; }
+.match-group h2 { margin: 24px 0 10px; font-size: 1.05rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.match-group:first-child h2 { margin-top: 4px; }
+.link-button { margin-top: 10px; padding: 0; background: none; border: 0; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+.link-button:hover { text-decoration: underline; }
+.link-button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+/* Recent balls: a thin vertical line between overs. */
+.over-break { align-self: stretch; width: 2px; margin: 2px 6px; background: #8b96a6; border-radius: 1px; }
