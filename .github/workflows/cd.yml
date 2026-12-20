@@ -9,10 +9,6 @@ env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
 
-concurrency:
-  group: production-deploy
-  cancel-in-progress: false
-
 jobs:
   build-and-push:
     runs-on: ubuntu-latest
@@ -57,3 +53,32 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  deploy:
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v7
+
+      - name: Copy the deploy files to the server
+        uses: appleboy/scp-action@v1
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          source: "deploy/docker-compose.yml,deploy/deploy.sh"
+          target: /opt/cricpulse
+          strip_components: 1
+
+      - name: Run deploy.sh on the server
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          script: cd /opt/cricpulse && ./deploy.sh ${{ needs.build-and-push.outputs.image_tag }}
