@@ -106,6 +106,43 @@ Creates a player. Request body:
 - `200` with one player, in the same shape as above.
 - `404`: `{ "detail": "Player not found" }`
 
+## GET /api/players/{player_id}/profile (built)
+
+The player profile page: the player with their team, career batting, career bowling and the last 5 matches. Everything is calculated from `deliveries` with the SQL in `db/queries/player_batting_career.sql`, `player_bowling_career.sql` and `player_recent_matches.sql`. No token needed. Status `200`.
+
+```json
+{
+  "player": {
+    "id": 10, "name": "Zaid Ansari", "role": "bowler",
+    "team": { "id": 1, "name": "Banjara Hills Blazers", "short_name": "BHB" }
+  },
+  "batting": {
+    "matches": 3, "innings": 3, "runs": 11, "balls": 12, "not_outs": 3,
+    "highest": 9, "highest_not_out": true, "average": null, "strike_rate": 91.67,
+    "fours": 1, "sixes": 0, "fifties": 0, "hundreds": 0
+  },
+  "bowling": {
+    "matches": 3, "innings": 3, "overs": "8.0", "runs": 72, "wickets": 2,
+    "best_wickets": 2, "best_runs": 29, "average": 36.0, "economy": 9.0
+  },
+  "recent": [
+    {
+      "match_id": 9, "start_time": "2026-12-08T14:00:00Z", "status": "completed", "opponent": "KPK",
+      "runs": 0, "balls": 2, "out": false,
+      "wickets": 0, "runs_conceded": 25, "overs": "3.0"
+    }
+  ]
+}
+```
+
+- A match or innings counts when the player batted (striker or non-striker on any ball) or bowled. Players who only fielded aren't counted, because playing XIs aren't stored. Live matches count.
+- `average` (batting) is runs per dismissal: `null` until the player is out once. `average` (bowling) is runs per wicket: `null` with no wickets. `strike_rate` and `economy` are `null` with no balls.
+- `highest`, `highest_not_out`, `best_wickets` and `best_runs` are `null` when the player hasn't batted or bowled. Best figures are the most wickets, then the fewest runs.
+- A player with no balls at all still gets `200`: counts are `0`, `overs` is `"0.0"`, and `recent` is `[]`.
+- `recent` is newest first, at most 5. In each item, `runs`, `balls` and `out` are `null` if the player didn't bat in that match; `wickets`, `runs_conceded` and `overs` are `null` if they didn't bowl.
+- `404`: `{ "detail": "Player not found" }`
+- `422` if `player_id` is not a number. FastAPI does this for you.
+
 ## PUT /api/players/{player_id} (built, Admin only)
 
 Replaces the team, name and role. Same request body as POST.

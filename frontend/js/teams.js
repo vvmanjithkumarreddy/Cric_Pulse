@@ -1,4 +1,5 @@
 import { getTeams, getTeamPlayers } from "./api.js";
+import { playerLink } from "./cricket.js";
 
 const teamList = document.querySelector("#teams");
 const teamStatus = document.querySelector("#team-status");
@@ -34,7 +35,7 @@ async function showPlayers(team, button) {
     if (selectedTeamId !== team.id) return; // another team was clicked meanwhile
     playerList.replaceChildren(...players.map((player) => {
       const item = make("li", "player", "");
-      item.append(make("span", "", player.name), make("span", "role", player.role.replaceAll("_", " ")));
+      item.append(playerLink(player.id, player.name), make("span", "role", player.role.replaceAll("_", " ")));
       return item;
     }));
     showStatus(playerStatus, players.length ? "" : "This team has no players yet.");
@@ -46,15 +47,20 @@ async function showPlayers(team, button) {
 async function showTeams() {
   try {
     const teams = await getTeams();
+    // teams.html?team=3 opens that team's players straight away (the profile page links here).
+    const wantedId = Number(new URLSearchParams(window.location.search).get("team"));
+    let wanted = null;
     teamList.replaceChildren(...teams.map((team) => {
       const button = make("button", "team-card", "");
       button.type = "button";
       button.setAttribute("aria-pressed", "false");
       button.append(make("span", "badge", team.short_name), make("span", "team-name", team.name));
       button.addEventListener("click", () => showPlayers(team, button));
+      if (team.id === wantedId) wanted = { team, button };
       return button;
     }));
     showStatus(teamStatus, teams.length ? "" : "No teams yet.");
+    if (wanted) showPlayers(wanted.team, wanted.button);
   } catch (error) {
     showStatus(teamStatus, error.message, true);
   }

@@ -205,3 +205,61 @@ class DeliveryRead(BaseModel):
     extra_type: str | None
     wicket_type: str | None
     player_out_id: int | None 
+
+
+class BattingCareer(BaseModel):
+    matches: int
+    innings: int
+    runs: int
+    balls: int
+    not_outs: int
+    highest: int | None
+    highest_not_out: bool | None
+    average: float | None
+    strike_rate: float | None
+    fours: int 
+    sixes: int
+    fifties: int
+    hundreds: int 
+
+
+class BowlingCareer(BaseModel):
+    matches: int
+    innings: int
+    overs: str
+    runs: int
+    wickets: int
+    best_wickets: int | None
+    best_runs: int | None
+    average: float | None
+    economy: float | None
+
+
+class RecentMatch(BaseModel):
+    match_id: int
+    start_time: AwareDatetime
+    status: str
+    opponent: str
+    runs: int | None
+    balls: int | None
+    out: bool | None
+    wickets: int | None
+    runs_conceded: int | None
+    overs: str | None
+
+
+class PlayerWithTeam(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    role: str
+    team: TeamRead
+
+
+class PlayerProfile(BaseModel):
+    player: PlayerWithTeam
+    batting: BattingCareer
+    bowling: BowlingCareer
+    recent: list[RecentMatch]
+

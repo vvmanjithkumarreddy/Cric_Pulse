@@ -458,6 +458,8 @@ matchForm.addEventListener("submit", async (event) => {
   try {
     const match = id === null ? await createMatch(data) : await updateMatch(id, data);
     if (editingMatchId === id) setMatchFormMode(null);
+    // A new match is upcoming; switch the list so it shows (the default is Live).
+    if (id === null && !["", "upcoming"].includes(matchListFilter.value)) matchListFilter.value = "upcoming";
     showStatus(
       matchFormStatus,
       `${id === null ? "Created" : "Updated"} ${match.team1.short_name} vs ${match.team2.short_name} (match #${match.id}).`,
@@ -479,6 +481,27 @@ matchListFilter.addEventListener("change", () => {
   showStatus(matchListStatus, "Loading matches...");
   loadMatches();
 });
+
+// ---------- Sections (left menu) ----------
+
+// The URL's #part names the section to show: admin.html#players. Changing it
+// doesn't reload the page, and a reload keeps you in the same section.
+const SECTIONS = ["teams", "players", "matches"];
+const sideLinks = document.querySelectorAll(".admin-side a");
+
+function showSection(name) {
+  if (!SECTIONS.includes(name)) name = "teams";
+  for (const section of SECTIONS) {
+    document.querySelector(`#panel-${section}`).hidden = section !== name;
+  }
+  for (const link of sideLinks) {
+    if (link.dataset.section === name) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+}
+
+window.addEventListener("hashchange", () => showSection(location.hash.slice(1)));
+showSection(location.hash.slice(1));
 
 // ---------- Login check ----------
 
@@ -509,6 +532,8 @@ async function start() {
     adminContent.hidden = false;
     if (await loadTeams()) showStatus(teamListStatus, "");
     await resumeScoring(); // reopen the scoring panel if it was open before a reload
+    // The scoring panel lives in the Matches section, so show that section if it reopened.
+    if (!document.querySelector("#scoring").hidden) location.hash = "matches";
   } catch (error) {
     showStatus(authStatus, error.message, true); // e.g. the backend is not running
   }

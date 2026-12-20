@@ -1,5 +1,5 @@
 import { getMatch, getScorecard, getDeliveries } from "./api.js";
-import { legalBalls, ballChip } from "./cricket.js";
+import { legalBalls, ballChipsByOver, playerLink } from "./cricket.js";
 
 // ---------- Polling ----------
 // HTTP only works one way: the browser asks, the server answers. The server cannot
@@ -49,7 +49,7 @@ function dismissal(batter) {
 // null means "can't be calculated" (no balls faced or bowled), shown as a dash.
 const rate = (value) => (value === null ? "–" : value.toFixed(2));
 
-// columns: [heading, (row) => cell text, CSS class ("num" right-aligns numbers)]
+// columns: [heading, (row) => cell text or an element (a link), CSS class ("num" right-aligns numbers)]
 function makeTable(caption, columns, rows) {
   const table = make("table", "scorecard");
   table.append(make("caption", "", caption));
@@ -66,7 +66,12 @@ function makeTable(caption, columns, rows) {
   const tbody = document.createElement("tbody");
   for (const row of rows) {
     const tr = document.createElement("tr");
-    for (const [, cell, className = ""] of columns) tr.append(make("td", className, cell(row)));
+    for (const [, cell, className = ""] of columns) {
+      // append() takes text or an element; text is added as plain text, never as HTML.
+      const td = make("td", className);
+      td.append(cell(row));
+      tr.append(td);
+    }
     tbody.append(tr);
   }
   table.append(thead, tbody);
@@ -93,7 +98,7 @@ function inningsCard(innings, card, live = null) {
   if (live?.chase) section.append(make("p", "chase-line", live.chase));
   if (live?.recent.length) {
     const recent = make("div", "recent-balls");
-    recent.append(make("span", "recent-label", "Recent"), ...live.recent.map(ballChip));
+    recent.append(make("span", "recent-label", "Recent"), ...ballChipsByOver(live.recent));
     section.append(recent);
   }
 
@@ -103,7 +108,7 @@ function inningsCard(innings, card, live = null) {
   }
 
   section.append(makeTable("Batting", [
-    ["Batter", (b) => b.name],
+    ["Batter", (b) => playerLink(b.player_id, b.name)],
     ["", (b) => dismissal(b), "dismissal"],
     ["R", (b) => String(b.runs), "num"],
     ["B", (b) => String(b.balls), "num"],
@@ -122,7 +127,7 @@ function inningsCard(innings, card, live = null) {
   section.append(extras, totalLine);
 
   section.append(makeTable(`${innings.bowling_team.name} bowling`, [
-    ["Bowler", (b) => b.name],
+    ["Bowler", (b) => playerLink(b.player_id, b.name)],
     ["O", (b) => b.overs, "num"],
     ["M", (b) => String(b.maidens), "num"],
     ["R", (b) => String(b.runs), "num"],
