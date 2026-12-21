@@ -81,9 +81,10 @@ Replaces the name and short name. Same request body as POST.
 Returns the team's players, ordered by id. Status `200`.
 
 ```json
-[{ "id": 1, "team_id": 1, "name": "Arjun Vale", "role": "batter" }]
+[{ "id": 1, "team_id": 1, "name": "Arjun Vale", "role": "batter", "date_of_birth": "1991-05-01", "birth_place": "Guntur" }]
 ```
 
+- `date_of_birth` (`"YYYY-MM-DD"`) and `birth_place` are `null` when not known.
 - `role` is `batter`, `bowler`, `all_rounder` or `wicket_keeper`.
 - `404` if the team does not exist: `{ "detail": "Team not found" }`
 - `422` if `team_id` is not a number. FastAPI does this for you.
@@ -93,13 +94,15 @@ Returns the team's players, ordered by id. Status `200`.
 Creates a player. Request body:
 
 ```json
-{ "team_id": 1, "name": "Ravi Kumar", "role": "batter" }
+{ "team_id": 1, "name": "Ravi Kumar", "role": "batter", "date_of_birth": "1991-05-01", "birth_place": "Guntur" }
 ```
 
-- `201` with the new player: `{ "id": 45, "team_id": 1, "name": "Ravi Kumar", "role": "batter" }`
+- `date_of_birth` and `birth_place` are optional; left out or `null` means not known.
+- `201` with the new player: `{ "id": 45, "team_id": 1, "name": "Ravi Kumar", "role": "batter", "date_of_birth": "1991-05-01", "birth_place": "Guntur" }`
 - `404` if the team does not exist: `{ "detail": "Team not found" }`
 - `409` if the team already has a player with that name: `{ "detail": "Player already exists in this team" }`
 - `422` if `name` is empty or only spaces, or `role` is not one of the four roles. Spaces around `name` are removed.
+- `422` if `date_of_birth` is not a real date or is in the future (`"Value error, Player Date of Birth cannot be in the future"`), or `birth_place` is empty or only spaces. Spaces around `birth_place` are removed.
 
 ## GET /api/players/{player_id} (built)
 
@@ -113,8 +116,9 @@ The player profile page: the player with their team, career batting, career bowl
 ```json
 {
   "player": {
-    "id": 10, "name": "Zaid Ansari", "role": "bowler",
-    "team": { "id": 1, "name": "Banjara Hills Blazers", "short_name": "BHB" }
+    "id": 10, "name": "Zaid Ansari", "date_of_birth": "1998-03-14", "birth_place": "Warangal", "role": "bowler",
+    "team": { "id": 1, "name": "Banjara Hills Blazers", "short_name": "BHB" },
+    "age": 28
   },
   "batting": {
     "matches": 3, "innings": 3, "runs": 11, "balls": 12, "not_outs": 3,
@@ -135,6 +139,7 @@ The player profile page: the player with their team, career batting, career bowl
 }
 ```
 
+- `age` is whole years, worked out from `date_of_birth` on each request (not stored): `null` when `date_of_birth` is `null`.
 - A match or innings counts when the player batted (striker or non-striker on any ball) or bowled. Players who only fielded aren't counted, because playing XIs aren't stored. Live matches count.
 - `average` (batting) is runs per dismissal: `null` until the player is out once. `average` (bowling) is runs per wicket: `null` with no wickets. `strike_rate` and `economy` are `null` with no balls.
 - `highest`, `highest_not_out`, `best_wickets` and `best_runs` are `null` when the player hasn't batted or bowled. Best figures are the most wickets, then the fewest runs.
@@ -145,7 +150,7 @@ The player profile page: the player with their team, career batting, career bowl
 
 ## PUT /api/players/{player_id} (built, Admin only)
 
-Replaces the team, name and role. Same request body as POST.
+Replaces the team, name, role, date of birth and birth place. Same request body as POST. A bio field left out becomes `null`, so send both every time (the admin form does).
 
 - `200` with the updated player.
 - `404` if the player or the team does not exist, with the matching message. The player is checked first.

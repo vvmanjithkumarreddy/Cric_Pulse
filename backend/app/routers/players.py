@@ -18,7 +18,7 @@ PLAYER_RECENT_MATCHES = text((QUERIES / "player_recent_matches.sql").read_text()
 @router.post("",response_model=PlayerRead, status_code=201,dependencies=[Depends(require_admin)])
 def create_player(db: DbSession, player_in: PlayerCreate):
     get_team_or_404(db,player_in.team_id)
-    player=Player(team_id=player_in.team_id,name=player_in.name,role=player_in.role)
+    player=Player(team_id=player_in.team_id,name=player_in.name,role=player_in.role,date_of_birth=player_in.date_of_birth,birth_place=player_in.birth_place)
     db.add(player)
     try:
         db.commit()
@@ -45,6 +45,8 @@ def update_player(db: DbSession,player_id:int, player_in: PlayerCreate):
     player.team_id=player_in.team_id
     player.name=player_in.name
     player.role=player_in.role
+    player.birth_place=player_in.birth_place
+    player.date_of_birth=player_in.date_of_birth
     try:
         db.commit()
     except IntegrityError:

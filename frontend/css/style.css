@@ -208,9 +208,12 @@ body.home .site-footer { margin-top: auto; }
 .player-link:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .profile-header { margin-bottom: 24px; }
 .profile-header h1 { margin: 0 0 4px; }
-.profile-meta { margin: 0; color: var(--muted); }
-.profile-meta .role { color: var(--ink); font-weight: 600; }
-.profile-meta a { color: var(--accent); font-weight: 600; }
+/* Player details: label column on the left, value on the right. */
+.profile-details { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 8px 0 0; }
+.profile-details dt { color: var(--muted); }
+.profile-details dd { margin: 0; font-weight: 600; }
+.profile-details .role { color: var(--ink); }
+.profile-details a { color: var(--accent); font-weight: 600; }
 .stats-card h2 { margin: 0; }
 .stats-card .status { margin: 8px 0 0; }
 .scorecard a { color: var(--accent); font-weight: 600; }

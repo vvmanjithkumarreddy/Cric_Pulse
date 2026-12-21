@@ -1,6 +1,10 @@
+from datetime import date, timedelta
+
 import pytest
 
 RAVI = {"team_id": 1, "name": "Ravi Kumar", "role": "batter"}
+# What the API returns for a player created without bio details: both are null.
+NO_BIO = {"date_of_birth": None, "birth_place": None}
 
 
 @pytest.fixture
@@ -14,8 +18,8 @@ def team_client(client):
 def test_create_player(team_client):
     response = team_client.post("/api/players", json=RAVI)
     assert response.status_code == 201
-    assert response.json() == {"id": 1, **RAVI}
-    assert team_client.get("/api/teams/1/players").json() == [{"id": 1, **RAVI}]
+    assert response.json() == {"id": 1, **RAVI, **NO_BIO}
+    assert team_client.get("/api/teams/1/players").json() == [{"id": 1, **RAVI, **NO_BIO}]
 
 
 def test_create_player_in_missing_team_is_404(team_client):
@@ -41,6 +45,69 @@ def test_invalid_player_is_422(team_client, change):
     assert team_client.post("/api/players", json={**RAVI, **change}).status_code == 422
 
 
+# ---------- Bio details: date_of_birth, birth_place, age ----------
+
+def years_before(day, years):
+    """The same day and month, `years` earlier. 29 February becomes 28 February in a non-leap year."""
+    try:
+        return day.replace(year=day.year - years)
+    except ValueError:
+        return day.replace(year=day.year - years, day=28)
+
+
+def test_create_player_with_bio(team_client):
+    body = {**RAVI, "date_of_birth": "1991-05-01", "birth_place": "  Guntur  "}
+    response = team_client.post("/api/players", json=body)
+    assert response.status_code == 201
+    # Spaces are trimmed by str_strip_whitespace; the date comes back as ISO text.
+    assert response.json() == {"id": 1, **RAVI, "date_of_birth": "1991-05-01", "birth_place": "Guntur"}
+    assert team_client.get("/api/players/1").json() == response.json()
+
+
+def test_date_of_birth_in_future_is_422(team_client):
+    tomorrow = (date.today() + timedelta(days=1)).isoformat()
+    response = team_client.post("/api/players", json={**RAVI, "date_of_birth": tomorrow})
+    assert response.status_code == 422
+    assert "cannot be in the future" in response.json()["detail"][0]["msg"]
+    # Today itself is allowed (not in the future).
+    today = date.today().isoformat()
+    assert team_client.post("/api/players", json={**RAVI, "date_of_birth": today}).status_code == 201
+
+
+@pytest.mark.parametrize("change", [
+    {"birth_place": "   "},           # blank after trimming
+    {"date_of_birth": "not-a-date"},
+    {"date_of_birth": "1991-02-30"},  # no such day
+])
+def test_invalid_bio_is_422(team_client, change):
+    assert team_client.post("/api/players", json={**RAVI, **change}).status_code == 422
+
+
+def test_put_sets_and_clears_bio(team_client):
+    team_client.post("/api/players", json=RAVI)
+    with_bio = {**RAVI, "date_of_birth": "2000-01-15", "birth_place": "Warangal"}
+    response = team_client.put("/api/players/1", json=with_bio)
+    assert response.status_code == 200
+    assert response.json() == {"id": 1, **with_bio}
+    # PUT replaces the whole player: leaving the bio fields out sets them back to null.
+    # That is why the admin form always sends both.
+    assert team_client.put("/api/players/1", json=RAVI).json() == {"id": 1, **RAVI, **NO_BIO}
+    assert team_client.get("/api/players/1").json() == {"id": 1, **RAVI, **NO_BIO}
+
+
+@pytest.mark.parametrize("birthday, age", [
+    (years_before(date.today() + timedelta(days=1), 20), 19),   # 20th birthday is tomorrow
+    (years_before(date.today(), 20), 20),                      # 20th birthday is today
+    (years_before(date.today() - timedelta(days=1), 20), 20),  # 20th birthday was yesterday
+])
+def test_profile_shows_bio_and_age(team_client, birthday, age):
+    team_client.post("/api/players", json={**RAVI, "date_of_birth": birthday.isoformat(), "birth_place": "Guntur"})
+    player = team_client.get("/api/players/1/profile").json()["player"]
+    assert player["date_of_birth"] == birthday.isoformat()
+    assert player["birth_place"] == "Guntur"
+    assert player["age"] == age
+
+
 # ---------- GET /api/players/{player_id}/profile ----------
 
 def test_profile_of_missing_player_is_404(client):
@@ -57,7 +124,7 @@ def test_profile_of_player_with_no_balls(team_client):
     assert response.json() == {
         # No team_id here: response_model only keeps the fields PlayerWithTeam declares.
         "player": {
-            "id": 1, "name": "Ravi Kumar", "role": "batter",
+            "id": 1, "name": "Ravi Kumar", "role": "batter", **NO_BIO, "age": None,
             "team": {"id": 1, "name": "Coastal Kings", "short_name": "CK"},
         },
         "batting": {

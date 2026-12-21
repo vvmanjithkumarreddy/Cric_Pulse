@@ -153,6 +153,9 @@ function setPlayerFormMode(player) {
   playerForm.elements.team_id.value = String(player ? player.team_id : playerListTeam.value);
   playerForm.elements.name.value = player ? player.name : "";
   playerForm.elements.role.value = player ? player.role : "";
+  // A date input reads and writes "YYYY-MM-DD", the same text the API uses.
+  playerForm.elements.date_of_birth.value = player?.date_of_birth ?? "";
+  playerForm.elements.birth_place.value = player?.birth_place ?? "";
   playerFormHeading.textContent = player ? `Edit ${player.name}` : "Add a player";
   playerSubmit.textContent = player ? "Save changes" : "Add player";
   playerCancel.hidden = !player;
@@ -212,6 +215,10 @@ playerForm.addEventListener("submit", async (event) => {
     team_id: playerForm.elements.team_id.value ? Number(playerForm.elements.team_id.value) : null,
     name: playerForm.elements.name.value,
     role: playerForm.elements.role.value,
+    // Always sent, even when empty: PUT replaces the whole player, so a missing field would become null.
+    // An empty box means "not known" and is sent as null.
+    date_of_birth: playerForm.elements.date_of_birth.value || null,
+    birth_place: playerForm.elements.birth_place.value.trim() || null,
   };
   const id = editingPlayerId;
   playerSubmit.disabled = true;

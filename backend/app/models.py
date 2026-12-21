@@ -1,6 +1,6 @@
 """SQLAlchemy models: the database tables as Python classes. They mirror db/schema.sql."""
 
-from datetime import datetime
+from datetime import datetime, date
 
 from sqlalchemy import DateTime, ForeignKey, Identity
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -29,6 +29,8 @@ class Player(Base):
     team_id: Mapped[int] = mapped_column(ForeignKey("teams.id"))
     name: Mapped[str]
     role: Mapped[str]
+    date_of_birth: Mapped[date | None]
+    birth_place: Mapped[str | None]
 
     team: Mapped["Team"] = relationship(back_populates="players")
 
