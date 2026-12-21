@@ -5,6 +5,7 @@ Run from the project root:  python3 db/generate_seed.py
 """
 
 import random
+from datetime import date, timedelta
 from pathlib import Path
 
 OUT = Path(__file__).with_name("seed.sql")
@@ -29,6 +30,12 @@ TEAMS = [  # (name, short_name, players in batting order: 4 batters, 1 keeper, 2
                                      "Charan Gaddam", "Vijay Kambhampati", "Sandeep Nalla", "Prateek Saxena", "Varun Ramesh", "Tanmay Reddy"]),
 ]
 ROLES = ["batter"] * 4 + ["wicket_keeper"] + ["all_rounder"] * 2 + ["bowler"] * 4
+
+BIRTH_PLACES = [  # fictional bios: towns in Telangana and nearby
+    "Hyderabad", "Secunderabad", "Warangal", "Karimnagar", "Nizamabad", "Khammam", "Nalgonda",
+    "Mahabubnagar", "Adilabad", "Siddipet", "Suryapet", "Mancherial", "Vijayawada", "Guntur",
+    "Visakhapatnam", "Nellore", "Kurnool", "Bengaluru", "Chennai", "Pune",
+]
 
 UPPAL = "Rajiv Gandhi Stadium, Uppal"
 GYMKHANA = "Gymkhana Ground, Secunderabad"
@@ -187,13 +194,18 @@ def main():
         "INSERT INTO teams (id, name, short_name) OVERRIDING SYSTEM VALUE VALUES",
         ",\n".join(f"    ({i}, {sql_text(name)}, '{short}')" for i, (name, short, _) in enumerate(TEAMS, 1)) + ";",
         "",
-        "INSERT INTO players (id, team_id, name, role) OVERRIDING SYSTEM VALUE VALUES",
+        "INSERT INTO players (id, team_id, name, role, date_of_birth, birth_place) OVERRIDING SYSTEM VALUE VALUES",
     ]
     player_rows = []
+    bio_rng = random.Random(1221)   # its own generator, so the simulated matches below stay the same
+    first_dob = date(1990, 1, 1)
+    dob_range = (date(2006, 12, 31) - first_dob).days
     for team_id, (_, _, names) in enumerate(TEAMS, 1):
         player_ids[team_id] = []
         for name, role in zip(names, ROLES):
-            player_rows.append(f"    ({next_player}, {team_id}, {sql_text(name)}, '{role}')")
+            dob = first_dob + timedelta(days=bio_rng.randint(0, dob_range))
+            place = bio_rng.choice(BIRTH_PLACES)
+            player_rows.append(f"    ({next_player}, {team_id}, {sql_text(name)}, '{role}', '{dob}', {sql_text(place)})")
             player_ids[team_id].append(next_player)
             next_player += 1
     lines += [",\n".join(player_rows) + ";", ""]

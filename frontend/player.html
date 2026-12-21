@@ -13,7 +13,8 @@
     <a class="back-link" href="teams.html">← Teams</a>
     <section id="profile-header" class="profile-header" hidden>
       <h1 id="player-name"></h1>
-      <p id="player-meta" class="profile-meta"></p>
+      <!-- Born, Birth place, Role, Team: filled by showProfile() in js/player.js. -->
+      <dl id="player-details" class="profile-details"></dl>
     </section>
     <p id="page-status" class="status" role="status">Loading player...</p>
     <!-- Filled from GET /api/players/{id}/profile: batting, bowling and recent matches. -->

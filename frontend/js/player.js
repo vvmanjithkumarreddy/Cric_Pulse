@@ -124,16 +124,41 @@ function recentCard(recent) {
   ], recent));
 }
 
+// date_of_birth arrives as "1991-05-01". Read as UTC midnight and shown in UTC,
+// so the day can't shift by one in a time zone behind UTC.
+const birthDate = (isoText) =>
+  new Date(isoText).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+
+// "1 May 1991 (35 years)". age is worked out by the backend from date_of_birth, not stored.
+function bornText(player) {
+  if (!player.date_of_birth) return "Not known";
+  const age = player.age === null || player.age === undefined ? "" : ` (${player.age} years)`;
+  return birthDate(player.date_of_birth) + age;
+}
+
 function showProfile({ player, batting, bowling, recent }) {
   document.title = `${player.name} | CricPulse`;
   document.querySelector("#player-name").textContent = player.name;
 
-  // "Batter · Banjara Hills Blazers", where the team name opens the team on the Teams page.
-  const meta = document.querySelector("#player-meta");
+  // The team name opens that team on the Teams page.
   const teamLink = document.createElement("a");
   teamLink.href = `teams.html?team=${encodeURIComponent(player.team.id)}`;
   teamLink.textContent = player.team.name;
-  meta.replaceChildren(make("span", "role", player.role.replaceAll("_", " ")), " · ", teamLink);
+
+  // A <dl> (description list) holds label/value pairs: <dt> is the label, <dd> the value.
+  const details = [
+    ["Born", bornText(player)],
+    ["Birth place", player.birth_place || "Not known"],
+    ["Role", make("span", "role", player.role.replaceAll("_", " "))],
+    ["Team", teamLink],
+  ];
+  const list = document.querySelector("#player-details");
+  list.replaceChildren();
+  for (const [label, value] of details) {
+    const dd = make("dd", "");
+    dd.append(value);
+    list.append(make("dt", "", label), dd);
+  }
 
   header.hidden = false;
   cards.replaceChildren(battingCard(batting), bowlingCard(bowling), recentCard(recent));

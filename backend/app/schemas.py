@@ -1,8 +1,8 @@
 """Pydantic models: the shape of the JSON the API accepts and returns."""
 
-from pydantic import BaseModel, ConfigDict, Field, AwareDatetime, model_validator
+from pydantic import BaseModel, ConfigDict, Field, AwareDatetime, model_validator, field_validator, computed_field
 from typing import Literal
-from datetime import datetime
+from datetime import datetime, date
 
 
 class TeamCreate(BaseModel):
@@ -29,6 +29,18 @@ class PlayerCreate(BaseModel):
     team_id: int
     name: str = Field(min_length=1)
     role: Literal["batter", "bowler", "all_rounder", "wicket_keeper"]
+    date_of_birth: date | None = None
+    birth_place: str | None = Field(default=None,min_length=1)
+
+    @field_validator("date_of_birth")
+    @classmethod
+    def check_dob(cls, d: date | None):
+        if d is None:
+            return d
+        elif d > date.today():
+            raise ValueError("Player Date of Birth cannot be in the future")
+        else:
+            return d
 
 
 class PlayerRead(BaseModel):
@@ -39,6 +51,8 @@ class PlayerRead(BaseModel):
     team_id: int
     name: str
     role: str
+    date_of_birth: date | None
+    birth_place: str | None
 
 
 class MatchCreate(BaseModel):
@@ -253,8 +267,17 @@ class PlayerWithTeam(BaseModel):
 
     id: int
     name: str
+    date_of_birth: date | None
+    birth_place: str | None
     role: str
     team: TeamRead
+    @computed_field
+    @property
+    def age(self) -> int | None:
+        if self.date_of_birth is None:
+            return None
+        t = date.today()
+        return t.year - self.date_of_birth.year - ((t.month, t.day) < (self.date_of_birth.month,self.date_of_birth.day))
 
 
 class PlayerProfile(BaseModel):

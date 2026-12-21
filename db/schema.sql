@@ -18,6 +18,11 @@ CREATE TABLE players (
     team_id  integer NOT NULL REFERENCES teams (id),
     name     text NOT NULL CHECK (btrim(name) <> ''),
     role     text NOT NULL CHECK (role IN ('batter', 'bowler', 'all_rounder', 'wicket_keeper')),
+    -- Bio details (added 2026-12-21). Nullable: a player can be added before these are known.
+    -- Age is not stored; it is worked out from date_of_birth. "Not in the future" is checked in Pydantic,
+    -- because a CHECK using current_date would only be tested when a row is written.
+    date_of_birth date CHECK (date_of_birth >= DATE '1900-01-01'),
+    birth_place   text CHECK (btrim(birth_place) <> ''),
     UNIQUE (team_id, name)
 );
 

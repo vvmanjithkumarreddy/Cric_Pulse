@@ -62,13 +62,18 @@
         <option value="all_rounder">All rounder</option>
         <option value="wicket_keeper">Wicket keeper</option>
       </select>
+      <!-- Optional bio details. Left empty, they are sent as null. A future date gets the backend's 422. -->
+      <label for="player-dob">Date of birth (optional)</label>
+      <input id="player-dob" name="date_of_birth" type="date">
+      <label for="player-birth-place">Birth place (optional)</label>
+      <input id="player-birth-place" name="birth_place" autocomplete="off">
       <button type="submit" id="player-submit" class="primary">Add player</button>
       <button type="button" id="player-cancel" class="secondary" hidden>Cancel</button>
       <p id="player-form-status" class="status" role="status"></p>
     </form>
     <section>
       <h2>All players</h2>
-      <p class="status">Pick a team to see its players. Use <strong>Edit</strong> on a row to change a player's team, name or role, or <strong>Delete</strong> to remove them.</p>
+      <p class="status">Pick a team to see its players. Use <strong>Edit</strong> on a row to change a player's team, name, role or bio details, or <strong>Delete</strong> to remove them.</p>
       <label class="list-filter">Show players for
         <select id="player-list-team"></select>
       </label>
