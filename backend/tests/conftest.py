@@ -9,20 +9,25 @@ os.environ["SQL_ECHO"] = "false"
 
 import psycopg
 import pytest
+from alembic import command
+from alembic.config import Config
 from fastapi.testclient import TestClient
 from app.security import require_admin
 
 from app.main import app
 
-SCHEMA = Path(__file__).resolve().parents[2] / "db" / "schema.sql"
+ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
 TABLES = "deliveries, innings, matches, players, teams"
 
 
 @pytest.fixture(scope="session", autouse=True)
 def build_tables():
+    """Drop everything, then build the tables the way production does: alembic upgrade head."""
     with psycopg.connect(TEST_DB) as conn:
-        conn.execute(f"DROP TABLE IF EXISTS {TABLES} CASCADE")
-        conn.execute(SCHEMA.read_text())
+        # alembic_version goes too, or Alembic would think the revisions are already applied.
+        conn.execute(f"DROP TABLE IF EXISTS {TABLES}, alembic_version CASCADE")
+    # migrations/env.py reads DATABASE_URL from settings, which is the test database (set above).
+    command.upgrade(Config(ALEMBIC_INI), "head")
 
 
 @pytest.fixture
