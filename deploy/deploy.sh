@@ -11,6 +11,10 @@ echo "Deploying $NEW_TAG (previous: $PREVIOUS_TAG)"
 
 export TAG="$NEW_TAG"
 docker compose pull
+
+echo "Running database migrations..."
+docker compose run --rm -T api alembic upgrade head
+
 docker compose up -d --remove-orphans
 
 healthy=false

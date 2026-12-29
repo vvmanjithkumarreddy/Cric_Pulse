@@ -87,7 +87,7 @@ The panel stops honest mistakes, but the API is what really guards the data. Sho
 cd backend && uv run pytest
 ```
 
-**Point out:** the tests use their own database, `cricbuzz_test`. They rebuild it from `db/schema.sql`, the same file the real database is built from.
+**Point out:** the tests use their own database, `cricbuzz_test`. They rebuild it with `alembic upgrade head`, the same command each deploy runs on the live database.
 
 ## After the demo
 
