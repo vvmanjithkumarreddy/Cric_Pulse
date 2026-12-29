@@ -1,6 +1,6 @@
 # Deployment progress (Docker, EC2, GitHub Actions)
 
-Last updated: 2026-12-20. **Deployment is automated with an approval gate (step 12 + 12b done, 2026-12-20).** A merge to `main` runs CD: `build-and-push` → `deploy` waits for the user's approval → `deploy.sh` on the server. The site is live at https://cricpulse.duckdns.org. PRs #1–#10 merged (latest `f068270`, PR #9 player profile; PR #10 deploy job). Left: step 13 (rollback drill) and housekeeping.
+Last updated: 2026-12-29. **Current work: moving the production database from the `db` container on EC2 to AWS RDS (see below). Nothing has been switched yet.** The site is live at https://cricpulse.duckdns.org and still uses the container database. Deploys are automated with an approval gate: a merge to `main` runs CD, `build-and-push` → `deploy` waits for the user's approval → `deploy.sh` on the server. PRs #1–#11 merged (latest `7531954`, PR #11 player bio, live with its SQL applied). After RDS: Alembic, then step 13 (rollback drill).
 
 This file is for picking up work in a new Claude Code session. Read it first, then continue from **Next step**.
 
@@ -10,13 +10,13 @@ Deploy CricPulse to AWS EC2 the way the user's startup does it, following **"CI/
 
 The pipeline: feature branch → PR → CI → merge to protected `main` → CD builds the image and pushes it to **ghcr.io** with a `sha-xxxxxxx` tag → the deploy job SSHes into EC2 and runs `./deploy.sh sha-xxxxxxx` → the server pulls the image, restarts, health-checks, and rolls back if the check fails.
 
-**Scope (user, 2026-12-18): the guide is a reference, not a script. Follow most of it, sized for this project, and get deployed first; extra security comes later if needed.** Don't propose extra services or tools (RDS, S3/CloudFront, OIDC, Kubernetes, a second image, etc.). Anything not in "Must do" waits until after go-live, and only if the user asks.
+**Scope (user, 2026-12-18): the guide is a reference, not a script. Follow most of it, sized for this project, and get deployed first; extra security comes later if needed.** Don't propose extra services or tools (S3/CloudFront, OIDC, Kubernetes, a second image, etc.). Anything not in "Must do" waits until after go-live, and only if the user asks.
 
 Decisions (2026-12-18):
 
 | Topic | Decision |
 |---|---|
-| Database | Postgres stays a `postgres:16` container on EC2 (the `db` service, `pgdata` volume), as in the current compose file |
+| Database | **Changed by the user 2026-12-29: production moves to AWS RDS for PostgreSQL.** Until the switch (step R6), it is still the `postgres:16` container on EC2 (`db` service, `pgdata` volume). Local development and the tests don't change. |
 | Frontend | **FastAPI serves `frontend/` from the same image** (`StaticFiles`). One app container, the same shape as the guide. One image tag covers API and frontend, so rollback covers both. `api.js` already uses `""` as the API base off port 5500, so no CORS is needed. |
 | Image | `ghcr.io/vvmanjithkumarreddy/cric_pulse` (**lowercase**; the repo name `Cric_Pulse` isn't). Make the package **public** (the repo is public and the image has no secrets), so the server needs no ghcr login or PAT. |
 | Server layout | `/opt/cricpulse/` owned by a new `deploy` user (docker group, no sudo): `docker-compose.yml`, `deploy.sh`, `.env`, `.current_tag`, `.previous_tag`, `db/schema.sql`, `db/seed.sql`. No git clone; `/srv/cricpulse` is removed after the first deploy works. |
@@ -75,7 +75,7 @@ Checked on the real `cricbuzz` data with FastAPI's TestClient: player 10 matches
 The user wants the top of the player page to show: full name, date of birth with age, birth place, role, team; then the Batting Career Summary, Bowling Career Summary and Recent matches cards (unchanged). Role and team are already shown; the 3 SQL files don't change. Estimate: **2–3 hours** in total.
 
 **Decided 2026-12-21:** keep `players.name` as the full name (no `full_name` column); only `date_of_birth` + `birth_place` (no batting/bowling style); made-up plausible values for the 88 seeded players (born 1990–2006, Telangana/nearby towns, `bio_rng = Random(1221)` in `generate_seed.py`, separate from the match RNG so matches are unchanged).
-**SQL drafted 2026-12-21, waiting for the user's review:** `db/schema.sql` (2 nullable columns + CHECKs), `db/generate_seed.py` → `db/seed.sql` (only the players rows changed), and `db/migrations/2026-12-21_player_bio.sql` (`ALTER ... IF NOT EXISTS` + `UPDATE` ids 1–88, for local `cricbuzz` and production; `cricbuzz_test` is rebuilt from `schema.sql` by conftest). **Applied to local `cricbuzz` 2026-12-21** (88/88 rows filled; re-run is a no-op; blank birth_place rejected by the CHECK; pytest 31 passed). Production: not yet, run it there before approving the deploy. Age test case: player 34 Joel D'Souza, born 2006-12-25, is 19 until 2026-12-25 (birthday not reached yet this year).
+**SQL drafted 2026-12-21, waiting for the user's review:** `db/schema.sql` (2 nullable columns + CHECKs), `db/generate_seed.py` → `db/seed.sql` (only the players rows changed), and `db/migrations/2026-12-21_player_bio.sql` (`ALTER ... IF NOT EXISTS` + `UPDATE` ids 1–88, for local `cricbuzz` and production; `cricbuzz_test` is rebuilt from `schema.sql` by conftest). **Applied to local `cricbuzz` 2026-12-21** (88/88 rows filled; re-run is a no-op; blank birth_place rejected by the CHECK; pytest 31 passed). Production: applied (the live API returned the bio fields on 2026-12-29). Age test case: player 34 Joel D'Souza, born 2006-12-25, is 19 until 2026-12-25 (birthday not reached yet this year).
 
 **Player page header built 2026-12-21 (Claude, frontend only):** the user's order is name (h1), then a `<dl class="profile-details">`: Born "1 May 1991 (35 years)", Birth place, Role, Team (link), then the Batting, Bowling and Recent matches cards. `js/player.js` reads `player.date_of_birth`, `player.age`, `player.birth_place` from `GET /api/players/{id}/profile` → **the backend must use exactly these names in `PlayerWithTeam`**. Missing or null values show "Not known", so the page already works before the backend part.
 
@@ -105,15 +105,75 @@ Match page "Recent" balls strip: a thin vertical line (`span.over-break`) wherev
 
 **Concepts explained in this work:** `response_model` filters the output (that's why `team_id` doesn't appear in `player`); `db.get()` needs the class `Player`, not an instance; `.one()` vs `.all()`; FastAPI's generic `{"detail":"Not Found"}` means no route matched (a typo in the path), not your own 404.
 
+## Current work: move the production database to RDS (started 2026-12-29)
+
+**Goal:** the live site reads and writes an RDS Postgres database that holds the current production data. Alembic comes after this, as separate work.
+
+**Decided 2026-12-29:** copy the production data with `pg_dump`; don't load `seed.sql`. Production has rows that aren't in the seed file (teams 9 and 10, match 15). The user has created the RDS instance. It runs PostgreSQL 18.3; the old container is 16.
+
+**Never put the RDS password in git, in this file or in the chat.** The commands below are written but not tested yet. Run server commands after `ssh cricpulse` → `sudo -iu deploy` → `cd /opt/cricpulse`.
+
+| # | Step | Status |
+|---|---|---|
+| R1 | **Check RDS and connect.** Same VPC as EC2, public access No, its security group allows 5432 from the EC2 security group, Postgres 16 or newer, automated backups on. Then connect from the server with the `psql` in the `db` container. **Done 2026-12-29:** instance `cricpulse-db`, linked to EC2 with the AWS console's "Set up EC2 connection"; login from the server works; PostgreSQL 18.3. Not confirmed yet: public access No, automated backups on | ✅ |
+| R2 | **Role and empty database** on RDS: `cricket_dev` and **`cricpulse`** (the user's name for it; the container and local databases are still `cricbuzz`), so the app doesn't use the master user. **Done 2026-12-29:** `cricket_dev` can log in and owns `cricpulse` | ✅ |
+| R3 | **Compose change** (user) on a branch, then PR and merge. Leave the deploy **waiting for approval** | 👈 |
+| R4 | **Copy the data** and compare row counts. From the start of this step until R6 is done, no admin changes or scoring on the live site | ⬜ |
+| R5 | **Server `.env`:** set `DATABASE_URL` to RDS, then test it with the app image | ⬜ |
+| R6 | **Approve the deploy**, then check the site, including one admin change | ⬜ |
+| R7 | **Clean up** a few days later: old `DB_PASSWORD`, dump file, `/opt/cricpulse/db/`, and the `pgdata` volume only with the user's OK. Update CLAUDE.md and README | ⬜ |
+
+**R1, connect:**
+```
+docker compose exec db psql "host=<RDS-ENDPOINT> user=<MASTER-USER> dbname=postgres sslmode=require"
+```
+
+**R2, inside that psql** (letters and digits only in the password, because it goes in a URL):
+```sql
+CREATE ROLE cricket_dev LOGIN;
+\password cricket_dev
+GRANT cricket_dev TO CURRENT_USER;
+CREATE DATABASE cricpulse OWNER cricket_dev;
+```
+
+**R3, `deploy/docker-compose.yml`:** remove the `db` service, and from `api` remove `environment:` (its `DATABASE_URL` overrides `.env`) and `depends_on:`; remove the `volumes:` block at the bottom. The root `docker-compose.yml` stays as it is, for local use.
+
+**R4, copy:**
+```
+docker compose exec -T db pg_dump -U cricket_dev -d cricbuzz --no-owner --no-privileges > ~/cricbuzz.sql
+docker compose cp ~/cricbuzz.sql db:/tmp/cricbuzz.sql
+docker compose exec db psql "host=<RDS-ENDPOINT> user=cricket_dev dbname=cricpulse sslmode=require" -v ON_ERROR_STOP=1 --single-transaction -f /tmp/cricbuzz.sql
+```
+Run this on both databases; the results must match:
+```sql
+SELECT (SELECT count(*) FROM teams) AS teams, (SELECT count(*) FROM players) AS players,
+       (SELECT count(*) FROM matches) AS matches, (SELECT count(*) FROM innings) AS innings,
+       (SELECT count(*) FROM deliveries) AS deliveries;
+```
+
+**R5, `.env` line** (the running container doesn't use it until R6):
+```
+DATABASE_URL=postgresql+psycopg://cricket_dev:<PASSWORD>@<RDS-ENDPOINT>:5432/cricpulse?sslmode=require
+```
+Test it with the current app image; it should print the RDS team count:
+```
+docker run --rm --env-file .env ghcr.io/vvmanjithkumarreddy/cric_pulse:$(cat .current_tag) python -c "from sqlalchemy import text; from app.db import engine; print(engine.connect().execute(text('SELECT count(*) FROM teams')).scalar())"
+```
+
+**Know before R6:**
+- `/api/health` doesn't query the database, so `deploy.sh` reports success even if `DATABASE_URL` is wrong. R5 is the real check; after the deploy, open `/api/teams`.
+- `deploy.sh` uses `--remove-orphans`, so this deploy removes the old `db` container. The `cricpulse_pgdata` volume stays.
+- **Going back:** revert the R3 PR and deploy. The `db` container starts again on the old volume, without anything written to RDS since R6. The automatic rollback in `deploy.sh` changes only the image, not the database.
+
+**After RDS: Alembic** (the user's manager asked for automated migrations, 2026-12-29). Baseline revision, `alembic stamp` on RDS and local `cricbuzz` (both already have the tables), `alembic upgrade head` in `deploy.sh`, then the first real revision: `teams.home_ground` with values for existing teams.
+
 ## Next step
 
 ### 👉 Start of next session
 
-0. **2026-12-20:** steps 12 and 12b are done; the player profile (PR #9) and today's UI changes are live, deployed by CD after the user's approval. Notes for this are on branch `docs/step-12-notes` (uncommitted until the user asks).
-1. Next: **step 13, the rollback drill** (below), moved to 2026-12-21 by the user. Or the **player bio details** future task (ask its two open decisions first; its deploy needs the `ALTER TABLE` on the server **before** approving the deploy).
-2. `ssh cricpulse` works again (SSH source is now `0.0.0.0/0`).
-3. ✅ Cleanup done 2026-12-20: merged branches deleted on GitHub and locally; `~/.ssh/actions_deploy_key*` deleted from the Mac (GitHub keeps the private key in the `SSH_PRIVATE_KEY` secret). The user's own login is `ssh cricpulse` = `ubuntu` with `~/.ssh/cricpulse_keypair.pem` (their only copy; told to back it up). For DB changes on the server: `ssh cricpulse` → `sudo -iu deploy` → `cd /opt/cricpulse` → `docker compose exec db psql -U cricket_dev -d cricbuzz`.
-4. Still to check: local branch `backup-before-pull` has an unmerged commit `447bb23` (2026-12-15, "commiting the changes": auth, matches, innings, schemas…). Probably redone later through PRs; compare it with `main` before deleting it (with the user's OK). `docs/step-12-notes` holds these notes, uncommitted: commit, PR and merge when the user asks (the merge starts CD; the deploy can be rejected or approved, as it's notes only).
+1. Continue the RDS move at the step marked 👈 above.
+2. Then Alembic, then **step 13, the rollback drill** (below).
+3. The user's own login is `ssh cricpulse` = `ubuntu` with `~/.ssh/cricpulse_keypair.pem` (their only copy; told to back it up). GitHub keeps the deploy key in the `SSH_PRIVATE_KEY` secret. For DB changes on the server until R6: `ssh cricpulse` → `sudo -iu deploy` → `cd /opt/cricpulse` → `docker compose exec db psql -U cricket_dev -d cricbuzz`.
 
 ## Must do (follows the guide), in order
 
@@ -141,7 +201,7 @@ Status: ⬜ to do, 👈 current, ✅ done.
 | 11 | **HTTPS:** `sudo certbot --nginx -d cricpulse.duckdns.org`. Check `https://cricpulse.duckdns.org` in the browser and the admin login. Don't use the admin login before 10 and 11 are done. **Done 2026-12-18:** Let's Encrypt cert (issuer YE1, expires 2027-03-18), http → 301 → https, `/api/health` ok over https, `certbot renew --dry-run` succeeded. Certbot's edited file copied back to `deploy/nginx/cricpulse.conf`; `server_tokens off;` moved to the top of the file (http level), because certbot's new port-80 redirect block still showed `nginx/1.24.0 (Ubuntu)`. | §9.4 | ✅ |
 | 12 | **Deploy job** in `cd.yml`: `needs: build-and-push`, `environment: production`, `appleboy/ssh-action@v1` with host/username/key from secrets, script `cd /opt/cricpulse && ./deploy.sh ${{ needs.build-and-push.outputs.image_tag }}`. Before the ssh step, an `appleboy/scp-action` step copies `deploy/docker-compose.yml` and `deploy/deploy.sh` to `/opt/cricpulse` (`strip_components: 1`), so every deploy uses the files from the merged commit. **First** change the security group's SSH rule source from My IP to `0.0.0.0/0` (Anywhere-IPv4), or the job times out. Prove it with one small visible change through the whole flow (guide §11). **Done 2026-12-20:** PR #10 (`6c232c0`), security group SSH source = `0.0.0.0/0`; first run deployed with no pause because the reviewer rule hadn't been saved (only the branch rule). Log quirk: step names show `***` because the `SSH_USER` secret is `deploy` and GitHub masks secret values everywhere; harmless (optional: make it `vars.SSH_USER`). `deploy/deploy.sh` is mode 100755 in git, so `./deploy.sh` runs after scp. | §8, §11 | ✅ |
 | 12b | **Approval before going live** (decided 2026-12-20): GitHub → Settings → Environments → `production` → **Required reviewers** = the user ("Prevent self-review" off, because they're the only reviewer); **Deployment branches** = `main` only. Move `concurrency:` from the top of `cd.yml` onto the `deploy` job, so a run waiting for approval doesn't hold up the next build. The deploy job then waits until the user clicks **Review deployments → Approve and deploy** on the Actions run. **Done 2026-12-20:** environment rules `branch_policy` + `required_reviewers` (checked via the API). Proved with PR #9: run 50634990153, `deploy` approved by the user, deployed `sha-f068270`. | §8 | ✅ |
-| 13 | **Rollback drill once:** `./deploy.sh $(cat .previous_tag)`, check the site, then redeploy the current tag. Tick the guide's go-live checklist (§14.2) for what applies. | §10.2 | 👈 |
+| 13 | **Rollback drill once:** `./deploy.sh $(cat .previous_tag)`, check the site, then redeploy the current tag. Tick the guide's go-live checklist (§14.2) for what applies. | §10.2 | ⬜ after RDS and Alembic |
 
 ## After go-live (only if the user asks)
 
