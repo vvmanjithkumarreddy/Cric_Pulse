@@ -1,13 +1,13 @@
-"""SQLAlchemy models: the database tables as Python classes. They mirror db/schema.sql."""
+"""SQLAlchemy models: the database tables as Python classes. Alembic compares them with the database."""
 
 from datetime import datetime, date
 
-from sqlalchemy import DateTime, ForeignKey, Identity
+from sqlalchemy import DateTime, ForeignKey, Identity, Index, Text, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
 class Base(DeclarativeBase):
-    pass
+    type_annotation_map = {str: Text}
 
 
 class Team(Base):
@@ -24,6 +24,7 @@ class Team(Base):
 
 class Player(Base):
     __tablename__ = "players"
+    __table_args__ = (UniqueConstraint("team_id", "name"),)
 
     id: Mapped[int] = mapped_column(Identity(always=True), primary_key=True)
     team_id: Mapped[int] = mapped_column(ForeignKey("teams.id"))
@@ -37,9 +38,9 @@ class Player(Base):
 
 class Match(Base):
     __tablename__ = "matches"
+    __table_args__ = (Index("matches_status_start_idx", "status", "start_time"),)
     # The CHECK rules (team1 <> team2, overs 1 to 50, status values) live in
-    # db/schema.sql. Postgres enforces them, so they are not repeated here.
-
+    # migrations/versions/. Postgres enforces them, so they are not repeated here.
     id: Mapped[int] = mapped_column(Identity(always=True), primary_key=True)
     team1_id: Mapped[int] = mapped_column(ForeignKey("teams.id"))
     team2_id: Mapped[int] = mapped_column(ForeignKey("teams.id"))
@@ -60,9 +61,10 @@ class Match(Base):
 
 class Innings(Base):
     __tablename__ = "innings"
+    __table_args__ = (UniqueConstraint("match_id", "innings_number"),)
 
     id: Mapped[int] = mapped_column(Identity(always=True), primary_key=True)
-    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id"))
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id", ondelete="CASCADE"))
     innings_number: Mapped[int]
     batting_team_id: Mapped[int] = mapped_column(ForeignKey("teams.id"))
     bowling_team_id: Mapped[int] = mapped_column(ForeignKey("teams.id"))
@@ -75,9 +77,10 @@ class Innings(Base):
 
 class Delivery(Base):
     __tablename__ = "deliveries"
+    __table_args__ = (UniqueConstraint("innings_id", "seq"),)
 
     id: Mapped[int] = mapped_column(Identity(always=True),primary_key=True)
-    innings_id: Mapped[int] = mapped_column(ForeignKey("innings.id"))
+    innings_id: Mapped[int] = mapped_column(ForeignKey("innings.id", ondelete="CASCADE"))
     seq: Mapped[int]
     over_number: Mapped[int]
     ball_number: Mapped[int]
