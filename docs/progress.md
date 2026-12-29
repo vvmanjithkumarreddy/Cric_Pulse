@@ -1,6 +1,6 @@
 # Deployment progress (Docker, EC2, GitHub Actions)
 
-Last updated: 2026-12-29. **Current work: moving the production database from the `db` container on EC2 to AWS RDS (see below). Nothing has been switched yet.** The site is live at https://cricpulse.duckdns.org and still uses the container database. Deploys are automated with an approval gate: a merge to `main` runs CD, `build-and-push` → `deploy` waits for the user's approval → `deploy.sh` on the server. PRs #1–#11 merged (latest `7531954`, PR #11 player bio, live with its SQL applied). After RDS: Alembic, then step 13 (rollback drill).
+Last updated: 2026-12-29. **Production now uses AWS RDS (switched 2026-12-29, PR #12, `sha-2926973`); the current work is Alembic, on branch `feature/alembic`.** The site is live at https://cricpulse.duckdns.org. Deploys are automated with an approval gate: a merge to `main` runs CD, `build-and-push` → `deploy` waits for the user's approval → `deploy.sh` on the server. PRs #1–#12 merged. After Alembic: step 13 (rollback drill).
 
 This file is for picking up work in a new Claude Code session. Read it first, then continue from **Next step**.
 
@@ -16,7 +16,7 @@ Decisions (2026-12-18):
 
 | Topic | Decision |
 |---|---|
-| Database | **Changed by the user 2026-12-29: production moves to AWS RDS for PostgreSQL.** Until the switch (step R6), it is still the `postgres:16` container on EC2 (`db` service, `pgdata` volume). Local development and the tests don't change. |
+| Database | **Changed by the user 2026-12-29: production moves to AWS RDS for PostgreSQL.** Switched 2026-12-29: instance `cricpulse-db`, database `cricpulse`, user `cricket_dev`. The old `cricpulse_pgdata` volume is kept on EC2 for now. Local development and the tests don't change. |
 | Frontend | **FastAPI serves `frontend/` from the same image** (`StaticFiles`). One app container, the same shape as the guide. One image tag covers API and frontend, so rollback covers both. `api.js` already uses `""` as the API base off port 5500, so no CORS is needed. |
 | Image | `ghcr.io/vvmanjithkumarreddy/cric_pulse` (**lowercase**; the repo name `Cric_Pulse` isn't). Make the package **public** (the repo is public and the image has no secrets), so the server needs no ghcr login or PAT. |
 | Server layout | `/opt/cricpulse/` owned by a new `deploy` user (docker group, no sudo): `docker-compose.yml`, `deploy.sh`, `.env`, `.current_tag`, `.previous_tag`, `db/schema.sql`, `db/seed.sql`. No git clone; `/srv/cricpulse` is removed after the first deploy works. |
@@ -105,75 +105,69 @@ Match page "Recent" balls strip: a thin vertical line (`span.over-break`) wherev
 
 **Concepts explained in this work:** `response_model` filters the output (that's why `team_id` doesn't appear in `player`); `db.get()` needs the class `Player`, not an instance; `.one()` vs `.all()`; FastAPI's generic `{"detail":"Not Found"}` means no route matched (a typo in the path), not your own 404.
 
-## Current work: move the production database to RDS (started 2026-12-29)
+## Current work: Alembic migrations (started 2026-12-29, branch `feature/alembic`)
 
-**Goal:** the live site reads and writes an RDS Postgres database that holds the current production data. Alembic comes after this, as separate work.
+**Why:** the user's manager asked for automated schema changes, as in a real production project. Until now, each change was SQL run by hand over SSH.
 
-**Decided 2026-12-29:** copy the production data with `pg_dump`; don't load `seed.sql`. Production has rows that aren't in the seed file (teams 9 and 10, match 15). The user has created the RDS instance. It runs PostgreSQL 18.3; the old container is 16.
+**Goal:** a schema change is a revision file in the same PR as the code. CI tests it, and after approval `deploy.sh` runs `alembic upgrade head` on RDS **before** it starts the new app. Production data is kept throughout.
 
-**Never put the RDS password in git, in this file or in the chat.** The commands below are written but not tested yet. Run server commands after `ssh cricpulse` → `sudo -iu deploy` → `cd /opt/cricpulse`.
+**Decided 2026-12-29:** adopt Alembic on the current tables with a baseline revision and `alembic stamp`. No reset of RDS, and no rebuilding of the seed from live data (`seed.sql` is demo data for local use only).
 
 | # | Step | Status |
 |---|---|---|
-| R1 | **Check RDS and connect.** Same VPC as EC2, public access No, its security group allows 5432 from the EC2 security group, Postgres 16 or newer, automated backups on. Then connect from the server with the `psql` in the `db` container. **Done 2026-12-29:** instance `cricpulse-db`, linked to EC2 with the AWS console's "Set up EC2 connection"; login from the server works; PostgreSQL 18.3. Not confirmed yet: public access No, automated backups on | ✅ |
-| R2 | **Role and empty database** on RDS: `cricket_dev` and **`cricpulse`** (the user's name for it; the container and local databases are still `cricbuzz`), so the app doesn't use the master user. **Done 2026-12-29:** `cricket_dev` can log in and owns `cricpulse` | ✅ |
-| R3 | **Compose change** (user) on a branch, then PR and merge. Leave the deploy **waiting for approval** | 👈 |
-| R4 | **Copy the data** and compare row counts. From the start of this step until R6 is done, no admin changes or scoring on the live site | ⬜ |
-| R5 | **Server `.env`:** set `DATABASE_URL` to RDS, then test it with the app image | ⬜ |
-| R6 | **Approve the deploy**, then check the site, including one admin change | ⬜ |
-| R7 | **Clean up** a few days later: old `DB_PASSWORD`, dump file, `/opt/cricpulse/db/`, and the `pgdata` volume only with the user's OK. Update CLAUDE.md and README | ⬜ |
+| A1 | **Install:** in `backend/`, `uv add alembic` (a normal dependency, because the server runs it), then `uv run alembic init migrations`. **Done 2026-12-29** (Alembic 1.20.1) | ✅ |
+| A2 | **Connect:** in `migrations/env.py`, take the URL from `app.config.settings` and set `target_metadata = Base.metadata`. No database URL in `alembic.ini`. **Done 2026-12-29** | ✅ |
+| A3 | **Make `models.py` match the tables** (user; list below). **Done 2026-12-29:** `alembic check` reports no new operations, 40 tests pass | ✅ |
+| A4 | **Baseline revision `0001`** from the current tables, including the `CHECK` rules. Test it by building the empty `cricbuzz_test` and comparing it with `schema.sql`. Written 2026-12-29 with the 23 `CHECK` rules added by hand; checked on `cricbuzz_test`: identical to local `cricbuzz`, downgrade works, `seed.sql` loads. **Done 2026-12-29** | ✅ |
+| A5 | **Use it everywhere:** tests (`conftest.py`, Claude), `Dockerfile` (copy `alembic.ini` and `migrations/`), `deploy.sh` (run the upgrade after `pull`, before `up -d`), local `docker-compose.yml`. Then delete `db/schema.sql` and `db/migrations/`, and update CLAUDE.md, README and `docs/demo.md` (CLAUDE.md still says Postgres is a container on EC2). **Tests and `Dockerfile` done 2026-12-29:** the image ran `alembic upgrade head` on a temporary Postgres 18, and stamping existing tables kept their data. `deploy.sh` done too (simulated: a failed migration stops before `up`, so the old app keeps running). Local `docker-compose.yml`, the docs and the removal of the old files done too | ✅ |
+| A6 | **Stamp `0001`** on local `cricbuzz` and on RDS, because both already have the tables. On RDS: check that its tables match `0001`, confirm backups are on, and stamp with the new image **before approving** that deploy | 👈 |
+| A7 | **First real change, `0002`:** `teams.home_ground` (nullable) with values for the existing teams, plus model, schemas, endpoints, tests and frontend. The pipeline applies it | ⬜ |
 
-**R1, connect:**
-```
-docker compose exec db psql "host=<RDS-ENDPOINT> user=<MASTER-USER> dbname=postgres sslmode=require"
-```
+**A3, what `models.py` was missing** (all added 2026-12-29). Alembic would have tried to remove or change these:
+- `text` columns: plain `Mapped[str]` means `VARCHAR`. Fix once with `type_annotation_map` in `Base`.
+- Unique rules: `players (team_id, name)`, `innings (match_id, innings_number)`, `deliveries (innings_id, seq)`.
+- Index `matches_status_start_idx` on `matches (status, start_time)`.
+- `ON DELETE CASCADE` on `innings.match_id` and `deliveries.innings_id`.
 
-**R2, inside that psql** (letters and digits only in the password, because it goes in a URL):
-```sql
-CREATE ROLE cricket_dev LOGIN;
-\password cricket_dev
-GRANT cricket_dev TO CURRENT_USER;
-CREATE DATABASE cricpulse OWNER cricket_dev;
-```
+**Know before starting:**
+- `schema.sql` is correct: it matches local `cricbuzz` exactly (2026-12-29, 40 tests pass). RDS hasn't been compared directly.
+- Autogenerate can miss `CHECK` rules and sees a renamed column as a drop plus an add, so always review the revision.
+- If A6 is skipped on RDS, `0001` fails there with "table already exists". `deploy.sh` then stops (`set -e`) and the old app keeps running.
+- `./deploy.sh <older tag>` will fail at the Alembic step if that image lacks the revision the database is on (images before A5 have no Alembic at all). To go back by hand, skip it: `export TAG=<older tag>; docker compose up -d`. The automatic rollback in `deploy.sh` doesn't run Alembic, so it isn't affected. Use this in the step 13 drill.
+- Rolling back the image doesn't undo a migration, so prefer changes the old code can tolerate, such as a nullable column.
 
-**R3, `deploy/docker-compose.yml`:** remove the `db` service, and from `api` remove `environment:` (its `DATABASE_URL` overrides `.env`) and `depends_on:`; remove the `volumes:` block at the bottom. The root `docker-compose.yml` stays as it is, for local use.
+## Production database: AWS RDS (switched 2026-12-29, PR #12, `sha-2926973`)
 
-**R4, copy:**
-```
-docker compose exec -T db pg_dump -U cricket_dev -d cricbuzz --no-owner --no-privileges > ~/cricbuzz.sql
-docker compose cp ~/cricbuzz.sql db:/tmp/cricbuzz.sql
-docker compose exec db psql "host=<RDS-ENDPOINT> user=cricket_dev dbname=cricpulse sslmode=require" -v ON_ERROR_STOP=1 --single-transaction -f /tmp/cricbuzz.sql
-```
-Run this on both databases; the results must match:
-```sql
-SELECT (SELECT count(*) FROM teams) AS teams, (SELECT count(*) FROM players) AS players,
-       (SELECT count(*) FROM matches) AS matches, (SELECT count(*) FROM innings) AS innings,
-       (SELECT count(*) FROM deliveries) AS deliveries;
-```
+The data was copied from the old `db` container with `pg_dump`; the user confirmed that the row counts match, then edited a team and scored deliveries on the live site. Normal deploys now replace only the `api` container.
 
-**R5, `.env` line** (the running container doesn't use it until R6):
-```
-DATABASE_URL=postgresql+psycopg://cricket_dev:<PASSWORD>@<RDS-ENDPOINT>:5432/cricpulse?sslmode=require
-```
-Test it with the current app image; it should print the RDS team count:
-```
-docker run --rm --env-file .env ghcr.io/vvmanjithkumarreddy/cric_pulse:$(cat .current_tag) python -c "from sqlalchemy import text; from app.db import engine; print(engine.connect().execute(text('SELECT count(*) FROM teams')).scalar())"
-```
+| | |
+|---|---|
+| Instance | `cricpulse-db`, PostgreSQL 18.3, linked to EC2 with the console's "Set up EC2 connection" |
+| Database and user | `cricpulse`, owned by `cricket_dev`. The local databases are still `cricbuzz` and `cricbuzz_test` |
+| App connection | `DATABASE_URL` in `/opt/cricpulse/.env`, with `sslmode=require` |
+| Access | Only from the EC2 instance. pgAdmin on the Mac connects through an SSH tunnel (`ubuntu@54.206.1.7`) |
 
-**Know before R6:**
-- `/api/health` doesn't query the database, so `deploy.sh` reports success even if `DATABASE_URL` is wrong. R5 is the real check; after the deploy, open `/api/teams`.
-- `deploy.sh` uses `--remove-orphans`, so this deploy removes the old `db` container. The `cricpulse_pgdata` volume stays.
-- **Going back:** revert the R3 PR and deploy. The `db` container starts again on the old volume, without anything written to RDS since R6. The automatic rollback in `deploy.sh` changes only the image, not the database.
+`psql` on production (server, as `deploy`). **This is live data:**
+```
+docker run --rm -it postgres:16 psql "host=<RDS-ENDPOINT> user=cricket_dev dbname=cricpulse sslmode=require"
+```
+Use `postgres:18` for `pg_dump`, which refuses to export from a server newer than itself.
 
-**After RDS: Alembic** (the user's manager asked for automated migrations, 2026-12-29). Baseline revision, `alembic stamp` on RDS and local `cricbuzz` (both already have the tables), `alembic upgrade head` in `deploy.sh`, then the first real revision: `teams.home_ground` with values for existing teams.
+- **Never put the RDS password in git, in this file or in the chat.**
+- `/api/health` doesn't query the database, so a green deploy doesn't prove the database works. Open `/api/teams` too.
+- The old `cricpulse_pgdata` volume doesn't have anything written since the switch, so don't go back to it.
+
+**Still to confirm with the user:**
+- ✅ RDS console, confirmed 2026-12-29: public access is No; automated backups are on, kept for 1 day.
+- ⬜ Old files removed from the server: `cricpulse_pgdata` volume, `/home/deploy/cricbuzz.sql`, `/opt/cricpulse/db/`, `DB_PASSWORD` in `.env`. Commands were given on 2026-12-29; the result wasn't reported.
 
 ## Next step
 
 ### 👉 Start of next session
 
-1. Continue the RDS move at the step marked 👈 above.
-2. Then Alembic, then **step 13, the rollback drill** (below).
-3. The user's own login is `ssh cricpulse` = `ubuntu` with `~/.ssh/cricpulse_keypair.pem` (their only copy; told to back it up). GitHub keeps the deploy key in the `SSH_PRIVATE_KEY` secret. For DB changes on the server until R6: `ssh cricpulse` → `sudo -iu deploy` → `cd /opt/cricpulse` → `docker compose exec db psql -U cricket_dev -d cricbuzz`.
+1. **Alembic:** continue at the step marked 👈 in "Current work" above, one small piece at a time.
+2. Then **step 13, the rollback drill** (below).
+3. The user's own login is `ssh cricpulse` = `ubuntu` with `~/.ssh/cricpulse_keypair.pem` (their only copy; told to back it up). GitHub keeps the deploy key in the `SSH_PRIVATE_KEY` secret. For `psql` on production, use the command in "Production database" above.
 
 ## Must do (follows the guide), in order
 
@@ -205,7 +199,7 @@ Status: ⬜ to do, 👈 current, ✅ done.
 
 ## After go-live (only if the user asks)
 
-From the guide, not needed to be live: ufw firewall, fail2ban + an `sshd -T` check, CI lint step, `permissions`/`concurrency` in `ci.yml`, PR template, squash-only + auto-delete branches, Dockerfile `HEALTHCHECK`, host-key `fingerprint:` pinning, a `pg_dump` backup cron, an uptime check, Dependabot, ghcr cleanup. Schema changes later: Postgres only runs `db/*.sql` on an empty volume, so apply changes to production by hand, before the deploy that needs them.
+From the guide, not needed to be live: ufw firewall, fail2ban + an `sshd -T` check, CI lint step, `permissions`/`concurrency` in `ci.yml`, PR template, squash-only + auto-delete branches, Dockerfile `HEALTHCHECK`, host-key `fingerprint:` pinning, a `pg_dump` backup cron, an uptime check, Dependabot, ghcr cleanup. Schema changes later: Postgres only runs `db/*.sql` on an empty volume, so until Alembic is in place (A6), apply changes to production by hand, before the deploy that needs them.
 
 ## Done
 
