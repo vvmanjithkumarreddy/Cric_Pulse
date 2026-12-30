@@ -149,6 +149,7 @@ function showProfile({ player, batting, bowling, recent }) {
   const details = [
     ["Born", bornText(player)],
     ["Birth place", player.birth_place || "Not known"],
+    ["Country", player.country || "Not known"],
     ["Role", make("span", "role", player.role.replaceAll("_", " "))],
     ["Team", teamLink],
   ];

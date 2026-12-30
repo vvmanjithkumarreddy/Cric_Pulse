@@ -33,6 +33,7 @@ class Player(Base):
     role: Mapped[str]
     date_of_birth: Mapped[date | None]
     birth_place: Mapped[str | None]
+    country: Mapped[str | None]
 
     team: Mapped["Team"] = relationship(back_populates="players")
 

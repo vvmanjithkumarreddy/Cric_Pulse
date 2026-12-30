@@ -4,7 +4,7 @@ import pytest
 
 RAVI = {"team_id": 1, "name": "Ravi Kumar", "role": "batter"}
 # What the API returns for a player created without bio details: both are null.
-NO_BIO = {"date_of_birth": None, "birth_place": None}
+NO_BIO = {"date_of_birth": None, "birth_place": None, "country": None}
 
 
 @pytest.fixture
@@ -45,7 +45,7 @@ def test_invalid_player_is_422(team_client, change):
     assert team_client.post("/api/players", json={**RAVI, **change}).status_code == 422
 
 
-# ---------- Bio details: date_of_birth, birth_place, age ----------
+# ---------- Bio details: date_of_birth, birth_place, country, age ----------
 
 def years_before(day, years):
     """The same day and month, `years` earlier. 29 February becomes 28 February in a non-leap year."""
@@ -56,11 +56,13 @@ def years_before(day, years):
 
 
 def test_create_player_with_bio(team_client):
-    body = {**RAVI, "date_of_birth": "1991-05-01", "birth_place": "  Guntur  "}
+    body = {**RAVI, "date_of_birth": "1991-05-01", "birth_place": "  Guntur  ", "country": "  India  "}
     response = team_client.post("/api/players", json=body)
     assert response.status_code == 201
     # Spaces are trimmed by str_strip_whitespace; the date comes back as ISO text.
-    assert response.json() == {"id": 1, **RAVI, "date_of_birth": "1991-05-01", "birth_place": "Guntur"}
+    assert response.json() == {
+        "id": 1, **RAVI, "date_of_birth": "1991-05-01", "birth_place": "Guntur", "country": "India",
+    }
     assert team_client.get("/api/players/1").json() == response.json()
 
 
@@ -76,6 +78,7 @@ def test_date_of_birth_in_future_is_422(team_client):
 
 @pytest.mark.parametrize("change", [
     {"birth_place": "   "},           # blank after trimming
+    {"country": "   "},
     {"date_of_birth": "not-a-date"},
     {"date_of_birth": "1991-02-30"},  # no such day
 ])
@@ -85,12 +88,12 @@ def test_invalid_bio_is_422(team_client, change):
 
 def test_put_sets_and_clears_bio(team_client):
     team_client.post("/api/players", json=RAVI)
-    with_bio = {**RAVI, "date_of_birth": "2000-01-15", "birth_place": "Warangal"}
+    with_bio = {**RAVI, "date_of_birth": "2000-01-15", "birth_place": "Warangal", "country": "India"}
     response = team_client.put("/api/players/1", json=with_bio)
     assert response.status_code == 200
     assert response.json() == {"id": 1, **with_bio}
     # PUT replaces the whole player: leaving the bio fields out sets them back to null.
-    # That is why the admin form always sends both.
+    # That is why the admin form always sends all of them.
     assert team_client.put("/api/players/1", json=RAVI).json() == {"id": 1, **RAVI, **NO_BIO}
     assert team_client.get("/api/players/1").json() == {"id": 1, **RAVI, **NO_BIO}
 
@@ -101,10 +104,12 @@ def test_put_sets_and_clears_bio(team_client):
     (years_before(date.today() - timedelta(days=1), 20), 20),  # 20th birthday was yesterday
 ])
 def test_profile_shows_bio_and_age(team_client, birthday, age):
-    team_client.post("/api/players", json={**RAVI, "date_of_birth": birthday.isoformat(), "birth_place": "Guntur"})
+    bio = {"date_of_birth": birthday.isoformat(), "birth_place": "Guntur", "country": "India"}
+    team_client.post("/api/players", json={**RAVI, **bio})
     player = team_client.get("/api/players/1/profile").json()["player"]
     assert player["date_of_birth"] == birthday.isoformat()
     assert player["birth_place"] == "Guntur"
+    assert player["country"] == "India"
     assert player["age"] == age
 
 
