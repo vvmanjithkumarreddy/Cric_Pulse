@@ -161,6 +161,7 @@ function setPlayerFormMode(player) {
   // A date input reads and writes "YYYY-MM-DD", the same text the API uses.
   playerForm.elements.date_of_birth.value = player?.date_of_birth ?? "";
   playerForm.elements.birth_place.value = player?.birth_place ?? "";
+  playerForm.elements.country.value = player?.country ?? "";
   playerFormHeading.textContent = player ? `Edit ${player.name}` : "Add a player";
   playerSubmit.textContent = player ? "Save changes" : "Add player";
   playerCancel.hidden = !player;
@@ -224,6 +225,7 @@ playerForm.addEventListener("submit", async (event) => {
     // An empty box means "not known" and is sent as null.
     date_of_birth: playerForm.elements.date_of_birth.value || null,
     birth_place: playerForm.elements.birth_place.value.trim() || null,
+    country: playerForm.elements.country.value.trim() || null,
   };
   const id = editingPlayerId;
   playerSubmit.disabled = true;

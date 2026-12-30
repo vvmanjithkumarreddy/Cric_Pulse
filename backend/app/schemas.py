@@ -33,6 +33,7 @@ class PlayerCreate(BaseModel):
     role: Literal["batter", "bowler", "all_rounder", "wicket_keeper"]
     date_of_birth: date | None = None
     birth_place: str | None = Field(default=None,min_length=1)
+    country: str | None = Field(default=None,min_length=1)
 
     @field_validator("date_of_birth")
     @classmethod
@@ -55,6 +56,7 @@ class PlayerRead(BaseModel):
     role: str
     date_of_birth: date | None
     birth_place: str | None
+    country: str | None
 
 
 class MatchCreate(BaseModel):
@@ -273,6 +275,7 @@ class PlayerWithTeam(BaseModel):
     birth_place: str | None
     role: str
     team: TeamRead
+    country: str | None
     @computed_field
     @property
     def age(self) -> int | None:
