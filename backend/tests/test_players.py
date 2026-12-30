@@ -125,7 +125,7 @@ def test_profile_of_player_with_no_balls(team_client):
         # No team_id here: response_model only keeps the fields PlayerWithTeam declares.
         "player": {
             "id": 1, "name": "Ravi Kumar", "role": "batter", **NO_BIO, "age": None,
-            "team": {"id": 1, "name": "Coastal Kings", "short_name": "CK"},
+            "team": {"id": 1, "name": "Coastal Kings", "short_name": "CK", "home_ground": None},
         },
         "batting": {
             "matches": 0, "innings": 0, "runs": 0, "balls": 0, "not_outs": 0,

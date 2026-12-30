@@ -55,6 +55,7 @@ function setTeamFormMode(team) {
   editingTeamId = team ? team.id : null;
   teamForm.elements.name.value = team ? team.name : "";
   teamForm.elements.short_name.value = team ? team.short_name : "";
+  teamForm.elements.home_ground.value = team?.home_ground ?? "";
   teamFormHeading.textContent = team ? `Edit ${team.name}` : "Create a team";
   teamSubmit.textContent = team ? "Save changes" : "Create team";
   teamCancel.hidden = !team;
@@ -62,7 +63,7 @@ function setTeamFormMode(team) {
 
 function makeTeamRow(team) {
   return makeRow(
-    [["row-name", `${team.name} (${team.short_name})`]],
+    [["row-name", `${team.name} (${team.short_name})`], ["row-ground", team.home_ground ?? "No home ground"]],
     team.name,
     () => {
       setTeamFormMode(team);
@@ -104,7 +105,11 @@ async function removeTeam(team, button) {
 
 teamForm.addEventListener("submit", async (event) => {
   event.preventDefault(); // stop the browser from reloading the page
-  const data = { name: teamForm.elements.name.value, short_name: teamForm.elements.short_name.value };
+  const data = {
+    name: teamForm.elements.name.value,
+    short_name: teamForm.elements.short_name.value,
+    home_ground: teamForm.elements.home_ground.value.trim() || null,
+  };
   const id = editingTeamId;
   teamSubmit.disabled = true;
   showStatus(teamFormStatus, "Saving...");

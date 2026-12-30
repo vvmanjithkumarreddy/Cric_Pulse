@@ -42,6 +42,13 @@ GYMKHANA = "Gymkhana Ground, Secunderabad"
 LB = "LB Stadium, Basheerbagh"
 GACHI = "Gachibowli Cricket Ground"
 
+HOME_GROUNDS = {  # the same grounds as migration 0002
+    "BHB": "LB Stadium, Basheerbagh", "CMC": "Quli Qutb Shah Stadium, Charminar",
+    "GBG": "Gachibowli Cricket Ground", "SCS": "Gymkhana Ground, Secunderabad",
+    "KPK": "Kukatpally Cricket Ground", "JHJ": "Jubilee Hills Cricket Ground",
+    "GLG": "Golconda Cricket Ground", "HCH": "Rajiv Gandhi Stadium, Uppal",
+}
+
 # (team1, team2, venue, start_time SQL, status). Teams are 1-based ids in TEAMS order.
 def ist(days, time):
     """A start time `days` from today (negative = past), at `time` Hyderabad time."""
@@ -191,8 +198,8 @@ def main():
         "",
         "BEGIN;",
         "",
-        "INSERT INTO teams (id, name, short_name) OVERRIDING SYSTEM VALUE VALUES",
-        ",\n".join(f"    ({i}, {sql_text(name)}, '{short}')" for i, (name, short, _) in enumerate(TEAMS, 1)) + ";",
+        "INSERT INTO teams (id, name, short_name, home_ground) OVERRIDING SYSTEM VALUE VALUES",
+        ",\n".join(f"    ({i}, {sql_text(name)}, '{short}', {sql_text(HOME_GROUNDS[short])})" for i, (name, short, _) in enumerate(TEAMS, 1)) + ";",
         "",
         "INSERT INTO players (id, team_id, name, role, date_of_birth, birth_place) OVERRIDING SYSTEM VALUE VALUES",
     ]

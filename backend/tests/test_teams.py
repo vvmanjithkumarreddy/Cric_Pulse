@@ -3,7 +3,7 @@ import pytest
 
 from tests.conftest import TEST_DB
 
-KINGS = {"name": "Coastal Kings", "short_name": "CK"}
+KINGS = {"name": "Coastal Kings", "short_name": "CK", "home_ground": "Harbour Oval"}
 
 
 def test_create_team(client):
@@ -14,8 +14,21 @@ def test_create_team(client):
 
 
 def test_create_team_removes_outer_spaces(client):
-    response = client.post("/api/teams", json={"name": "  Coastal Kings ", "short_name": " CK "})
+    response = client.post("/api/teams", json={"name": "  Coastal Kings ", "short_name": " CK ", "home_ground": " Harbour Oval "})
     assert response.json() == {"id": 1, **KINGS}
+
+
+def test_home_ground_is_optional(client):
+    response = client.post("/api/teams", json={"name": "Coastal Kings", "short_name": "CK"})
+    assert response.status_code == 201
+    assert response.json()["home_ground"] is None
+
+
+def test_update_without_home_ground_clears_it(client):
+    """PUT replaces the whole team, so a ground that is left out becomes null."""
+    client.post("/api/teams", json=KINGS)
+    client.put("/api/teams/1", json={"name": "Coastal Kings", "short_name": "CK"})
+    assert client.get("/api/teams/1").json()["home_ground"] is None
 
 
 @pytest.mark.parametrize("change", [{"name": "Other"}, {"short_name": "OT"}])
@@ -26,7 +39,8 @@ def test_duplicate_team_is_409(client, change):
     assert len(client.get("/api/teams").json()) == 1
 
 
-@pytest.mark.parametrize("change", [{"name": "   "}, {"short_name": "C"}, {"short_name": "TOOLONG"}])
+@pytest.mark.parametrize("change", [{"name": "   "}, {"short_name": "C"}, {"short_name": "TOOLONG"},
+                                    {"home_ground": ""}, {"home_ground": "   "}])
 def test_invalid_team_is_422(client, change):
     assert client.post("/api/teams", json={**KINGS, **change}).status_code == 422
 
@@ -39,7 +53,7 @@ def test_players_of_new_team_and_missing_team(client):
 
 def test_update_team(client):
     client.post("/api/teams", json=KINGS)
-    queens = {"name": "Coastal Queens", "short_name": "CQ"}
+    queens = {"name": "Coastal Queens", "short_name": "CQ", "home_ground": "Queens Park"}
     response = client.put("/api/teams/1", json=queens)
     assert response.status_code == 200
     assert response.json() == {"id": 1, **queens}

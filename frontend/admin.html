@@ -34,6 +34,9 @@
       <input id="team-name" name="name" autocomplete="off">
       <label for="team-short">Short name (2 to 5 characters)</label>
       <input id="team-short" name="short_name" autocomplete="off">
+      <!-- Left empty, it is sent as null. -->
+      <label for="team-ground">Home ground (optional)</label>
+      <input id="team-ground" name="home_ground" autocomplete="off">
       <button type="submit" id="team-submit" class="primary">Create team</button>
       <button type="button" id="team-cancel" class="secondary" hidden>Cancel</button>
       <p id="team-form-status" class="status" role="status"></p>

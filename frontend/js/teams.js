@@ -54,7 +54,10 @@ async function showTeams() {
       const button = make("button", "team-card", "");
       button.type = "button";
       button.setAttribute("aria-pressed", "false");
-      button.append(make("span", "badge", team.short_name), make("span", "team-name", team.name));
+      const text = make("span", "team-text", "");
+      text.append(make("span", "team-name", team.name));
+      if (team.home_ground) text.append(make("span", "team-ground", team.home_ground));
+      button.append(make("span", "badge", team.short_name), text);
       button.addEventListener("click", () => showPlayers(team, button));
       if (team.id === wantedId) wanted = { team, button };
       return button;

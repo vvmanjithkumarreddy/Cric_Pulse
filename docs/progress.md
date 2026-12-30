@@ -1,6 +1,6 @@
 # Deployment progress (Docker, EC2, GitHub Actions)
 
-Last updated: 2026-12-29. **Production now uses AWS RDS (switched 2026-12-29, PR #12, `sha-2926973`); the current work is Alembic, on branch `feature/alembic`.** The site is live at https://cricpulse.duckdns.org. Deploys are automated with an approval gate: a merge to `main` runs CD, `build-and-push` → `deploy` waits for the user's approval → `deploy.sh` on the server. PRs #1–#12 merged. After Alembic: step 13 (rollback drill).
+Last updated: 2026-12-29. **Production now uses AWS RDS (switched 2026-12-29, PR #12, `sha-2926973`); the current work is Alembic: the code is merged (PRs #13 and #14), but RDS isn't stamped yet and the deploy of `sha-65b1770` is waiting, unapproved.** The live site still runs `sha-2926973`. The site is live at https://cricpulse.duckdns.org. Deploys are automated with an approval gate: a merge to `main` runs CD, `build-and-push` → `deploy` waits for the user's approval → `deploy.sh` on the server. PRs #1–#14 merged. After Alembic: step 13 (rollback drill).
 
 This file is for picking up work in a new Claude Code session. Read it first, then continue from **Next step**.
 
@@ -105,7 +105,7 @@ Match page "Recent" balls strip: a thin vertical line (`span.over-break`) wherev
 
 **Concepts explained in this work:** `response_model` filters the output (that's why `team_id` doesn't appear in `player`); `db.get()` needs the class `Player`, not an instance; `.one()` vs `.all()`; FastAPI's generic `{"detail":"Not Found"}` means no route matched (a typo in the path), not your own 404.
 
-## Current work: Alembic migrations (started 2026-12-29, branch `feature/alembic`)
+## Current work: Alembic migrations (started 2026-12-29)
 
 **Why:** the user's manager asked for automated schema changes, as in a real production project. Until now, each change was SQL run by hand over SSH.
 
@@ -120,8 +120,32 @@ Match page "Recent" balls strip: a thin vertical line (`span.over-break`) wherev
 | A3 | **Make `models.py` match the tables** (user; list below). **Done 2026-12-29:** `alembic check` reports no new operations, 40 tests pass | ✅ |
 | A4 | **Baseline revision `0001`** from the current tables, including the `CHECK` rules. Test it by building the empty `cricbuzz_test` and comparing it with `schema.sql`. Written 2026-12-29 with the 23 `CHECK` rules added by hand; checked on `cricbuzz_test`: identical to local `cricbuzz`, downgrade works, `seed.sql` loads. **Done 2026-12-29** | ✅ |
 | A5 | **Use it everywhere:** tests (`conftest.py`, Claude), `Dockerfile` (copy `alembic.ini` and `migrations/`), `deploy.sh` (run the upgrade after `pull`, before `up -d`), local `docker-compose.yml`. Then delete `db/schema.sql` and `db/migrations/`, and update CLAUDE.md, README and `docs/demo.md` (CLAUDE.md still says Postgres is a container on EC2). **Tests and `Dockerfile` done 2026-12-29:** the image ran `alembic upgrade head` on a temporary Postgres 18, and stamping existing tables kept their data. `deploy.sh` done too (simulated: a failed migration stops before `up`, so the old app keeps running). Local `docker-compose.yml`, the docs and the removal of the old files done too | ✅ |
-| A6 | **Stamp `0001`** on local `cricbuzz` and on RDS, because both already have the tables. On RDS: check that its tables match `0001`, confirm backups are on, and stamp with the new image **before approving** that deploy | 👈 |
-| A7 | **First real change, `0002`:** `teams.home_ground` (nullable) with values for the existing teams, plus model, schemas, endpoints, tests and frontend. The pipeline applies it | ⬜ |
+| A6 | **Stamp `0001`** on local `cricbuzz` and on RDS, because both already have the tables. On RDS: check that its tables match `0001`, confirm backups are on, and stamp with the new image **before approving** that deploy. **Done:** local 2026-12-29, RDS 2026-12-30. `sha-65b1770` deployed; its log shows the migration step with nothing to run | ✅ |
+| A7 | **First real change, `0002`:** `teams.home_ground` (nullable) with values for the existing teams, plus model, schemas, endpoints, tests and frontend. The pipeline applies it. Branch `feature/home-ground`. **Built and tested 2026-12-30** (local `cricbuzz` is on `0002`, 44 tests pass, pages checked). Left: commit, PR, approve the deploy, then set a ground for `wml developers` on the live admin page | 👈 |
+
+**A6 on RDS: ✅ finished 2026-12-30.** Kept as a record; don't repeat it.
+
+On the server: `ssh cricpulse` → `sudo -iu deploy` → `cd /opt/cricpulse`.
+
+1. **Compare RDS with `0001`** (only reads). Open `psql` with the command under "Production database" below, then paste:
+```sql
+SELECT count(*) AS items, md5(string_agg(x, '|' ORDER BY x COLLATE "C")) AS fingerprint FROM (
+  SELECT conrelid::regclass::text || ' ' || conname || ' ' || pg_get_constraintdef(oid) AS x
+    FROM pg_constraint WHERE connamespace = 'public'::regnamespace AND contype <> 'n'
+  UNION ALL
+  SELECT table_name || ' ' || column_name || ' ' || data_type || ' ' || is_nullable || ' ' || coalesce(column_default, '-') || ' ' || is_identity
+    FROM information_schema.columns WHERE table_schema = 'public'
+  UNION ALL
+  SELECT indexdef FROM pg_indexes WHERE schemaname = 'public'
+) t WHERE x NOT LIKE '%alembic_version%';
+```
+   ✅ **Done 2026-12-30: RDS matches `0001`.** It must return **90** and **`f885f226cccca3e2aa8ea62caf5ce506`** (worked out on Postgres 18 from `0001`, and the same for a copy moved from 16 to 18). If it differs, stop and find the difference first.
+2. **Stamp** (records `0001`, changes no data):
+```
+docker run --rm --env-file .env ghcr.io/vvmanjithkumarreddy/cric_pulse:sha-65b1770 alembic stamp 0001
+```
+3. **Confirm:** the same command ending in `alembic current` shows `0001 (head)`, and ending in `alembic check` shows `No new upgrade operations detected.`
+4. **Approve the deploy** on GitHub. The log should show "Running database migrations..." with no `Running upgrade` line. Then check `/api/teams` and the site.
 
 **A3, what `models.py` was missing** (all added 2026-12-29). Alembic would have tried to remove or change these:
 - `text` columns: plain `Mapped[str]` means `VARCHAR`. Fix once with `type_annotation_map` in `Base`.
@@ -130,7 +154,8 @@ Match page "Recent" balls strip: a thin vertical line (`span.over-break`) wherev
 - `ON DELETE CASCADE` on `innings.match_id` and `deliveries.innings_id`.
 
 **Know before starting:**
-- `schema.sql` is correct: it matches local `cricbuzz` exactly (2026-12-29, 40 tests pass). RDS hasn't been compared directly.
+- Local `cricbuzz` matches `0001` exactly (2026-12-29). RDS matches it too (compared 2026-12-30).
+- Before each commit, run `git add -A` from the project folder and read `git status`: PR #13 had only the `backend/` files, and PR #14 added the rest.
 - Autogenerate can miss `CHECK` rules and sees a renamed column as a drop plus an add, so always review the revision.
 - If A6 is skipped on RDS, `0001` fails there with "table already exists". `deploy.sh` then stops (`set -e`) and the old app keeps running.
 - `./deploy.sh <older tag>` will fail at the Alembic step if that image lacks the revision the database is on (images before A5 have no Alembic at all). To go back by hand, skip it: `export TAG=<older tag>; docker compose up -d`. The automatic rollback in `deploy.sh` doesn't run Alembic, so it isn't affected. Use this in the step 13 drill.
@@ -165,7 +190,7 @@ Use `postgres:18` for `pg_dump`, which refuses to export from a server newer tha
 
 ### 👉 Start of next session
 
-1. **Alembic:** continue at the step marked 👈 in "Current work" above, one small piece at a time.
+1. **A7, `home_ground`**, one small piece at a time: code, tests and frontend are done; next is the PR and the deploy.
 2. Then **step 13, the rollback drill** (below).
 3. The user's own login is `ssh cricpulse` = `ubuntu` with `~/.ssh/cricpulse_keypair.pem` (their only copy; told to back it up). GitHub keeps the deploy key in the `SSH_PRIVATE_KEY` secret. For `psql` on production, use the command in "Production database" above.
 
