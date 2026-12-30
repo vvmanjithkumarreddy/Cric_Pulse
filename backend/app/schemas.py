@@ -12,6 +12,7 @@ class TeamCreate(BaseModel):
     # No id here: Postgres creates it.
     name: str = Field(min_length=1)
     short_name: str = Field(min_length=2, max_length=5)
+    home_ground: str | None = Field(default=None, min_length=1)
 
 
 class TeamRead(BaseModel):
@@ -21,6 +22,7 @@ class TeamRead(BaseModel):
     id: int
     name: str
     short_name: str
+    home_ground: str | None
 
 
 class PlayerCreate(BaseModel):

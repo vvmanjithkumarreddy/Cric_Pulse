@@ -43,7 +43,7 @@ Checks whether a token is still valid.
 Returns all teams, ordered by name. Status `200`.
 
 ```json
-[{ "id": 1, "name": "Banjara Hills Blazers", "short_name": "BHB" }]
+[{ "id": 1, "name": "Banjara Hills Blazers", "short_name": "BHB", "home_ground": "LB Stadium, Basheerbagh" }]
 ```
 
 ## POST /api/teams (built, Admin only)
@@ -51,12 +51,13 @@ Returns all teams, ordered by name. Status `200`.
 Creates a team. Request body:
 
 ```json
-{ "name": "Coastal Kings", "short_name": "CK" }
+{ "name": "Coastal Kings", "short_name": "CK", "home_ground": "Harbour Oval" }
 ```
 
-- `201` with the new team: `{ "id": 5, "name": "Coastal Kings", "short_name": "CK" }`
+- `201` with the new team: `{ "id": 5, "name": "Coastal Kings", "short_name": "CK", "home_ground": "Harbour Oval" }`
 - `409` if the name or short name is taken: `{ "detail": "Team name or short name already exists" }`
-- `422` if `name` is empty or `short_name` is not 2 to 5 characters.
+- `home_ground` is optional; left out or `null` means not known.
+- `422` if `name` is empty, `short_name` is not 2 to 5 characters, or `home_ground` is empty or only spaces. Spaces around it are removed.
 
 ## GET /api/teams/{team_id} (built)
 
@@ -65,7 +66,7 @@ Creates a team. Request body:
 
 ## PUT /api/teams/{team_id} (built, Admin only)
 
-Replaces the name and short name. Same request body as POST.
+Replaces the name, short name and home ground. Same request body as POST. A `home_ground` that is left out becomes `null`.
 
 - `200` with the updated team.
 - `404`, `409` and `422` as above.
@@ -117,7 +118,7 @@ The player profile page: the player with their team, career batting, career bowl
 {
   "player": {
     "id": 10, "name": "Zaid Ansari", "date_of_birth": "1998-03-14", "birth_place": "Warangal", "role": "bowler",
-    "team": { "id": 1, "name": "Banjara Hills Blazers", "short_name": "BHB" },
+    "team": { "id": 1, "name": "Banjara Hills Blazers", "short_name": "BHB", "home_ground": "LB Stadium, Basheerbagh" },
     "age": 28
   },
   "batting": {
@@ -172,8 +173,8 @@ Optional query parameter `status`: `upcoming`, `live` or `completed`. Example: `
 [
   {
     "id": 11,
-    "team1": { "id": 3, "name": "Gachibowli Gladiators", "short_name": "GBG" },
-    "team2": { "id": 6, "name": "Jubilee Hills Jaguars", "short_name": "JHJ" },
+    "team1": { "id": 3, "name": "Gachibowli Gladiators", "short_name": "GBG", "home_ground": "Gachibowli Cricket Ground" },
+    "team2": { "id": 6, "name": "Jubilee Hills Jaguars", "short_name": "JHJ", "home_ground": "Jubilee Hills Cricket Ground" },
     "venue": "Gachibowli Cricket Ground",
     "start_time": "2026-12-08T10:20:00Z",
     "overs_limit": 20,
@@ -196,8 +197,8 @@ One match, in the same shape as a list item, plus its innings ordered by `inning
 ```json
 {
   "id": 1,
-  "team1": { "id": 1, "name": "Banjara Hills Blazers", "short_name": "BHB" },
-  "team2": { "id": 2, "name": "Charminar Chargers", "short_name": "CMC" },
+  "team1": { "id": 1, "name": "Banjara Hills Blazers", "short_name": "BHB", "home_ground": "LB Stadium, Basheerbagh" },
+  "team2": { "id": 2, "name": "Charminar Chargers", "short_name": "CMC", "home_ground": "Quli Qutb Shah Stadium, Charminar" },
   "venue": "Rajiv Gandhi Stadium, Uppal",
   "start_time": "2026-12-06T11:00:00Z",
   "overs_limit": 20,
@@ -207,11 +208,12 @@ One match, in the same shape as a list item, plus its innings ordered by `inning
     {
       "id": 1,
       "innings_number": 1,
-      "batting_team": { "id": 1, "name": "Banjara Hills Blazers", "short_name": "BHB" },
+      "batting_team": { "id": 1, "name": "Banjara Hills Blazers", "short_name": "BHB", "home_ground": "LB Stadium, Basheerbagh" },
       "bowling_team": {
         "id": 2,
         "name": "Charminar Chargers",
-        "short_name": "CMC"
+        "short_name": "CMC",
+        "home_ground": "Quli Qutb Shah Stadium, Charminar"
       }
     },
     {
@@ -220,9 +222,10 @@ One match, in the same shape as a list item, plus its innings ordered by `inning
       "batting_team": {
         "id": 2,
         "name": "Charminar Chargers",
-        "short_name": "CMC"
+        "short_name": "CMC",
+        "home_ground": "Quli Qutb Shah Stadium, Charminar"
       },
-      "bowling_team": { "id": 1, "name": "Banjara Hills Blazers", "short_name": "BHB" }
+      "bowling_team": { "id": 1, "name": "Banjara Hills Blazers", "short_name": "BHB", "home_ground": "LB Stadium, Basheerbagh" }
     }
   ]
 }
@@ -311,8 +314,8 @@ Starts the next innings of a live match. The client only says who bats. The serv
 {
   "id": 31,
   "innings_number": 1,
-  "batting_team": { "id": 3, "name": "Gachibowli Gladiators", "short_name": "GBG" },
-  "bowling_team": { "id": 4, "name": "Secunderabad Sentinels", "short_name": "SCS" }
+  "batting_team": { "id": 3, "name": "Gachibowli Gladiators", "short_name": "GBG", "home_ground": "Gachibowli Cricket Ground" },
+  "bowling_team": { "id": 4, "name": "Secunderabad Sentinels", "short_name": "SCS", "home_ground": "Gymkhana Ground, Secunderabad" }
 }
 ```
 

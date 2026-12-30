@@ -16,6 +16,7 @@ class Team(Base):
     id: Mapped[int] = mapped_column(Identity(always=True), primary_key=True)
     name: Mapped[str] = mapped_column(unique=True)
     short_name: Mapped[str] = mapped_column(unique=True)
+    home_ground: Mapped[str | None]
 
     # passive_deletes="all": when a team is deleted, leave its players alone and
     # let the foreign key in Postgres refuse the delete if the team has any.

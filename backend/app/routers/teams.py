@@ -28,7 +28,7 @@ def list_teams(db: DbSession):
 
 @router.post("", response_model=TeamRead, status_code=201, dependencies=[Depends(require_admin)])
 def create_team(team_in: TeamCreate, db: DbSession):
-    team = Team(name=team_in.name, short_name=team_in.short_name)
+    team = Team(name=team_in.name, short_name=team_in.short_name, home_ground=team_in.home_ground)
     db.add(team)
     try:
         db.commit()  # the INSERT runs here
@@ -49,6 +49,7 @@ def update_team(db: DbSession, team_id: int, team_in: TeamCreate):
     team=get_team_or_404(db, team_id)
     team.name = team_in.name
     team.short_name = team_in.short_name
+    team.home_ground = team_in.home_ground
     try:
         db.commit()
     except IntegrityError:

@@ -5,15 +5,15 @@
 
 BEGIN;
 
-INSERT INTO teams (id, name, short_name) OVERRIDING SYSTEM VALUE VALUES
-    (1, 'Banjara Hills Blazers', 'BHB'),
-    (2, 'Charminar Chargers', 'CMC'),
-    (3, 'Gachibowli Gladiators', 'GBG'),
-    (4, 'Secunderabad Sentinels', 'SCS'),
-    (5, 'Kukatpally Kings', 'KPK'),
-    (6, 'Jubilee Hills Jaguars', 'JHJ'),
-    (7, 'Golconda Giants', 'GLG'),
-    (8, 'HITEC City Hurricanes', 'HCH');
+INSERT INTO teams (id, name, short_name, home_ground) OVERRIDING SYSTEM VALUE VALUES
+    (1, 'Banjara Hills Blazers', 'BHB', 'LB Stadium, Basheerbagh'),
+    (2, 'Charminar Chargers', 'CMC', 'Quli Qutb Shah Stadium, Charminar'),
+    (3, 'Gachibowli Gladiators', 'GBG', 'Gachibowli Cricket Ground'),
+    (4, 'Secunderabad Sentinels', 'SCS', 'Gymkhana Ground, Secunderabad'),
+    (5, 'Kukatpally Kings', 'KPK', 'Kukatpally Cricket Ground'),
+    (6, 'Jubilee Hills Jaguars', 'JHJ', 'Jubilee Hills Cricket Ground'),
+    (7, 'Golconda Giants', 'GLG', 'Golconda Cricket Ground'),
+    (8, 'HITEC City Hurricanes', 'HCH', 'Rajiv Gandhi Stadium, Uppal');
 
 INSERT INTO players (id, team_id, name, role, date_of_birth, birth_place) OVERRIDING SYSTEM VALUE VALUES
     (1, 1, 'Aarav Reddy', 'batter', '1991-05-01', 'Guntur'),
